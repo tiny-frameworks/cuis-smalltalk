@@ -1,0 +1,13 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+*~
+
+# Temporary files
+*.tmp
+*.swp
+*.bak
+
+# Cuis Smalltalk - generated package snapshots
+*-sch*.pck.*.st
+
