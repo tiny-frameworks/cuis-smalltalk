@@ -3,7 +3,7 @@
 
 ---
 
-`NexUtils-Logging` is a lightweight, high-performance, structured logging framework
+[`NexUtils-Logging`](packages/NexLogging.pck.st) is a lightweight, high-performance, structured logging framework
 for **Cuis Smalltalk**. Inspired by modern structured loggers (such as Go's `log/slog`), `NexLogging` 
 provides level filtering, customizable formatters (Plain Text & JSON), multiple log appenders,
 thread-safe file locking, and non-blocking asynchronous logging.
