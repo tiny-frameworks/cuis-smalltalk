@@ -3,108 +3,174 @@
 
 ---
 
-`NexUtils-Logging` is a lightweight yet powerful logging library designed for production Pharo Smalltalk applications. It supports structured logging (JSON/Plain text), multi-appender output routing, log levels, and non-blocking asynchronous background execution to preserve UI and worker thread performance.
+`NexUtils-Logging` is a lightweight, high-performance, structured logging framework
+for **Cuis Smalltalk**. Inspired by modern structured loggers (such as Go's `log/slog`), `NexLogging` 
+provides level filtering, customizable formatters (Plain Text & JSON), multiple log appenders,
+thread-safe file locking, and non-blocking asynchronous logging.
 
 ---
 
 ## Features
 
-* **Structured Logging:** Attach key-value payloads (Dictionaries) to log events for machine-readable logging (log/slog, Loki, Elasticsearch, Logstash).
-* **Multiple Log Levels:** Standardized levels (`DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`).
-* **Modular Appenders:** Route logs simultaneously to multiple targets:
-  * `NexTranscriptAppender`: Formatted output directly to the Pharo Transcript.
-  * `NexFileAppender`: Synchronous or buffered file writing with customizable formatters.
-* **Asynchronous Execution (`NexAsyncLogAppender`):** Dispatches log processing to a dedicated background process via a shared concurrent queue, preventing I/O stalls in critical execution paths.
-* **Integrated Process Safety:** Works seamlessly with `NexLockFile` for process-safe multi-image file writes.
-* **Zero External Dependencies:** Native Pharo Smalltalk implementation (compatible with Pharo 11, 12, 13, and 14).
+* **Structured & Traditional Logging:** Supports simple string messages, block-based lazy evaluation, and structured key-value payloads.
+* **Multiple Appenders:**
+* `NexTranscriptAppender`: Output to the interactive Smalltalk System Transcript.
+* `NexFileAppender`: Persist logs to disk using an Open-Write-Close strategy for rotation compatibility.
+* `NexMemoryAppender`: In-memory log collection (ideal for testing and assertion checks).
+* `NexAsyncAppender`: Non-blocking decorator appender powered by a background `SharedQueue` worker process.
+
+* **Pluggable Formatters:**
+* `NexDefaultLogFormatter`: Human-readable text format (`[LEVEL] Message (key1=value1)`).
+* `NexJsonLogFormatter`: Single-line JSON representation with Unix timestamps.
+
+* **Cross-Process File Locking:** `NexLockFile` prevents write conflicts across multiple Smalltalk/OS instances with stale-lock detection.
 
 ---
 
 ## Installation
 
-Install `NexUtils-Logging` via Metacello:
-
 ```smalltalk
-"Without Tests"
-Metacello new
-    repository: "codeberg.org/tiny-frameworks/nexutils-st/src";
-    baseline: 'NexUtils';
-    load: 'NexUtils-Logging'.
+Feature require: 'NexLogging'.
 
 "With Test included"
-Metacello new
-    repository: "codeberg.org/tiny-frameworks/nexutils-st/src";
-    baseline: 'NexUtils';
-    load: 'NexUtils-Logging-Test'.    
+Feature require: 'NexLoggingTest'.
 ```
 
 ---
 
 ## Quick Start
 
-### Basic Setup with Transcript Logging
+### Basic Usage
+
+By default, creating a new logger instance logs to the System Transcript at the `#INFO` level:
 
 ```smalltalk
-| logger transcriptAppender |
-logger := NexLogger named: 'AppLogger'.
-logger minLevel: NexLogLevel info.
+| log |
+log := NexLogger new.
 
-transcriptAppender := NexTranscriptAppender new.
-logger addAppender: transcriptAppender.
+log info: 'Application started'.
+log warn: 'Memory usage high'.
+log error: 'Failed to connect to backend'.
 
-logger info: 'Application started successfully'.
-logger debug: 'This message will be skipped due to minLevel'.
-logger error: 'Database connection failed' payload: { #port -> 5432. #host -> 'localhost' } asDictionary.
 ```
 
-### Non-Blocking Asynchronous File Logging
+### Structured Logging with Payloads
 
-To avoid blocking UI threads or critical processing loops during disk I/O, wrap any appender inside a NexAsyncLogAppender:
+Pass a `Dictionary` or an `Array` of `Associations` as a structured payload:
 
 ```smalltalk
-| logger fileAppender asyncAppender |
-logger := NexLogger named: 'ServiceLogger'.
+log := NexLogger new.
 
-"1. Configure file appender with JSON formatting"
-fileAppender := NexFileAppender on: 'logs/service.log' asFileReference.
-fileAppender formatter: NexJsonFormatter new.
+"Using Associations array"
+log info: 'Peer connected' payload: { #peerId -> 'node-42' . #ip -> '192.168.1.10' }.
 
-"2. Wrap in an asynchronous worker appender"
-asyncAppender := NexAsyncLogAppender wrapping: fileAppender.
-asyncAppender start. "Spawns background process queue worker"
+"Using Dictionary"
+log debug: 'Database query executed' payload: (Dictionary newFrom: { #rows -> 150 . #durationMs -> 12 }).
 
-logger addAppender: asyncAppender.
-
-"3. Log events without I/O blocking"
-logger info: 'Processing request' payload: { #requestId -> 'REQ-1042' } asDictionary.
-
-"4. Stop worker on application shutdown"
-asyncAppender stop.
 ```
 
 ---
 
-## Architecture Overview
+## Log Levels
 
-                        +-------------------+
-                        |     NexLogger     |
-                        +---------+---------+
-                                  |
-                   +--------------+--------------+
-                   |                             |
-       +-----------v-----------+     +-----------v-----------+
-       | NexTranscriptAppender |     |  NexAsyncLogAppender  |
-       +-----------------------+     +-----------+-----------+
-                                                 | (Async Queue)
-                                     +-----------v-----------+
-                                     |    NexFileAppender    |
-                                     +-----------------------+
+Log levels are ordered hierarchically:
+
+1. `#DEBUG` (10)
+2. `#INFO` (20)
+3. `#WARN` (30)
+4. `#ERROR` (40)
+5. `#FATAL` (50)
+
+Set the active level on a logger instance:
+
+```smalltalk
+log := NexLogger new.
+log level: #WARN.
+
+log info: 'This will be ignored'.
+log warn: 'This will be logged'.
+
+```
 
 ---
 
-## Testing
+## Appenders & Configuration
 
-Unit-Tests for the component are located in the corresponding test package.
+### File Appender
+
+Write logs directly to disk using Cuis `FileEntry` / `DirectoryEntry`:
+
+```smalltalk
+| fileAppender log |
+fileAppender := NexFileAppender newOn: 'app.log' asFileEntry.
+
+"Optional: Enable inter-process file locking"
+fileAppender useLocking: true.
+
+log := NexLogger new.
+log addAppender: fileAppender.
+log info: 'Logging to app.log'.
+
+```
+
+### Asynchronous Appender (High-Throughput)
+
+Wrap any appender with `NexAsyncAppender` to move I/O operations off critical execution paths (e.g., UI or network handlers):
+
+```smalltalk
+| syncAppender asyncAppender log |
+syncAppender := NexFileAppender newOn: 'server.log' asFileEntry.
+asyncAppender := NexAsyncAppender decorate: syncAppender.
+
+log := NexLogger new.
+log addAppender: asyncAppender.
+
+log info: 'Non-blocking I/O write'.
+
+"Flush queued records before application shutdown"
+asyncAppender flush.
+
+```
+
+---
+
+## Formatters
+
+### JSON Formatter
+
+Format log records as structured JSON lines:
+
+```smalltalk
+| appender log |
+appender := NexTranscriptAppender new.
+appender formatter: NexJsonLogFormatter new.
+
+log := NexLogger new.
+log addAppender: appender.
+log info: 'User login' payload: { #userId -> 101 }.
+
+```
+
+**Output:**
+
+```json
+{"level":"INFO","unixTS":1787671182,"message":"User login","payload":{"userId":101}}
+
+```
+
+### Global Formatter Helper
+
+Apply a single formatter to all appenders attached to a logger:
+
+```smalltalk
+log := NexLogger new.
+log addAppender: NexTranscriptAppender new.
+log addAppender: (NexFileAppender newOn: 'out.log' asFileEntry).
+
+"Sets NexJsonLogFormatter on all registered appenders"
+log formatter: NexJsonLogFormatter new.
+
+```
 
 ---
 
