@@ -45,18 +45,6 @@ Peer-to-peer communication infrastructure for Cuis applications.
 
 ---
 
-## Tests
-
-The components have corresponding test packages:
-
-* `NexUtils-Core-Tests`
-* `NexUtils-Logging-Tests`
-* `NexUtils-P2P-Tests`
-
-Core component tests are currently part of the corresponding component's development.
-
----
-
 ## Installation
 
 NexUtils packages are managed as standard Cuis packages. The repository can be loaded into

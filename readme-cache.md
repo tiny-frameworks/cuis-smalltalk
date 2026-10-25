@@ -3,7 +3,7 @@
 
 ---
 
-[`NexUtils-Cache`](packages/nexlrucache.pck.st) is a lightweight, thread-safe,
+[`NexUtils-Cache`](packages/NexCache.pck.st) is a lightweight, thread-safe,
 zero-dependency **LRU (Least Recently Used) Cache** with **TTL (Time-To-Live) expiration**,
 **loader pattern support**, and **JSON persistence** for Cuis Smalltalk. Designed for high-performance
 and low-overhead applications, combining an $O(1)$ `Dictionary` lookup with a
@@ -25,8 +25,17 @@ doubly-linked list (`NexLRUList`) using sentinel nodes.
 
 ## Installation
 
-1. File in the `NexUtils-Cache` package or file in the `.st` source files into your Cuis Smalltalk image.
-2. Ensure the standard Cuis `Json` package is loaded if you intend to use `saveToFile:` / `loadFromFile:`.
+```smalltalk
+Feature require: 'NexCache'.
+
+"With Test included"
+Feature require: 'NexCacheTests'.
+```
+
+or 
+
+Open a Cuis Smalltalk image an FileIn the [`NexUtils-Cache`](packages/NexCache.pck.st) package
+into your Cuis Smalltalk image.
 
 ---
 

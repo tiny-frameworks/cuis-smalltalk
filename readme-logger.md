@@ -1,10 +1,10 @@
-## NexUtils-Logging
-<sup>the *NexUtils-Logging package*, part of **TSF-nexutils**, member of the **tiny-frameworks** family</sup>
+## NexUtils-Logger
+<sup>the *NexUtils-Logger package*, part of **TSF-nexutils**, member of the **tiny-frameworks** family</sup>
 
 ---
 
-[`NexUtils-Logging`](packages/NexLogging.pck.st) is a lightweight, high-performance, structured logging framework
-for **Cuis Smalltalk**. Inspired by modern structured loggers (such as Go's `log/slog`), `NexLogging` 
+[`NexUtils-Logger`](packages/NexLogger.pck.st) is a lightweight, high-performance, structured logging framework
+for **Cuis Smalltalk**. Inspired by modern structured loggers (such as Go's `log/slog`), `NexLogger` 
 provides level filtering, customizable formatters (Plain Text & JSON), multiple log appenders,
 thread-safe file locking, and non-blocking asynchronous logging.
 
@@ -30,11 +30,15 @@ thread-safe file locking, and non-blocking asynchronous logging.
 ## Installation
 
 ```smalltalk
-Feature require: 'NexLogging'.
+Feature require: 'NexLogger'.
 
 "With Test included"
-Feature require: 'NexLoggingTest'.
+Feature require: 'NexLoggerTests'.
 ```
+
+or 
+
+Open a Cuis Smalltalk image an FileIn the [`NexUtils-Logger`](packages/NexLogger.pck.st) package into your Cuis Smalltalk image.
 
 ---
 
