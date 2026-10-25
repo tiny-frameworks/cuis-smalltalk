@@ -1,4 +1,7 @@
-|[![Cuis Version](https://img.shields.io/badge/Cuis-7.9%2B-blue.svg)](https://pharo.org)|[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE) [![Dependencies](https://img.shields.io/badge/dependencies-less-brightgreen.svg)](#)|
+
+[![Cuis Version](https://img.shields.io/badge/Cuis-7.9%2B-blue.svg)](https//cuis.st) [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE) [![Dependencies](https://img.shields.io/badge/dependencies-less-brightgreen.svg)](#)
+
+| | |
 |----|----|
 |![TSF NexUtils Logo](nexutils.png)| ***TSF-nexutils***<br>Modular, reusable Smalltalk utilities and libraries for Cuis applications and services |
 
@@ -10,15 +13,8 @@
 
 This project is developed and maintained on Codeberg.
 
-**Canonical repository:**
-
-> https://codeberg.org/tiny-frameworks/Cuis-Smalltalk
-
-GitHub is an automated mirror of the Codeberg repository:
-
-**GitHub mirror:**
-
-> https://github.com/tiny-frameworks/Cuis-Smalltalk
+* **Canonical repository:** [https://codeberg.org/tiny-frameworks/Cuis-Smalltalk](https://codeberg.org/tiny-frameworks/Cuis-Smalltalk)
+* **GitHub mirror:** [https://github.com/tiny-frameworks/Cuis-Smalltalk](https://github.com/tiny-frameworks/Cuis-Smalltalk)
 
 ---
 
@@ -51,15 +47,27 @@ NexUtils packages are managed as standard Cuis packages. The repository can be l
 a Cuis image using standard Cuis actions. See the individual component README files
 for component-specific installation and usage information.
 
+Clone the canonical repository or the mirror:
+
 ```text
-git clone http://codeberg.org/tiny-frameworks/Cuis-Smalltalk.git
+git clone https://codeberg.org/tiny-frameworks/Cuis-Smalltalk.git
 # or
-git clone http://github.com/tiny-frameworks/Cuis-Smalltalk.git
+git clone httsp://github.com/tiny-frameworks/Cuis-Smalltalk.git
 
 ```
 
-Then open a Cuis Image and FileIn the desired package 
+Then open a Cuis image, open a **Workspace**, and load the desired package using the Feature
+require directive: 
 
+```smalltalk
+"Example: Load NexCache"
+Feature require: 'NexCache'.
+```
+
+or use Cuis FileList Menue to FileIn:
+```text
+ WorldMenu -> Open -> File List
+```
 
 ---
 
