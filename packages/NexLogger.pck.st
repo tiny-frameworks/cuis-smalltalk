@@ -1,6 +1,6 @@
-'From Cuis7.9 [latest update: #8266] on 26 October 2026 at 5:53:27 pm'!
+'From Cuis7.9 [latest update: #8266] on 26 October 2026 at 6:01:10 pm'!
 'Description '!
-!provides: 'NexLogger' 1 9!
+!provides: 'NexLogger' 1 10!
 !requires: 'Cuis-Base' 79 8266 nil!
 !requires: 'JSON' 1 29 nil!
 SystemOrganization addCategory: #NexLogger!
@@ -377,7 +377,7 @@ record: aFormattedString
 	
 	queue nextPut: aFormattedString.! !
 
-!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 26/Oct/2026, 8:34:54 am (UTC)'!
+!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 26/Oct/2026, 5:00:06 pm (UTC)'!
 startWorker
 	"Starts the background process that processes the queue."
 	
@@ -395,7 +395,7 @@ startWorker
 					entry value 
 				]
 				ifFalse: [ 
-					"It’s a log entry—send it off to the target."
+					"It is a log entry—send it off to the target."
 					[ targetAppender record: entry ] 
 						on: Error 
 						do: [ :ex | Transcript show: 'AsyncLog Error: '; show: ex description; cr ]
@@ -475,7 +475,7 @@ useLocking: aBool
 	useLocking := aBool.
 	! !
 
-!NexFileAppender methodsFor: 'initialization' stamp: 'schorsch 26/Oct/2026, 8:37:07 am (UTC)'!
+!NexFileAppender methodsFor: 'initialization' stamp: 'schorsch 26/Oct/2026, 5:01:01 pm (UTC)'!
 initialize 
 
 	super initialize.
@@ -484,7 +484,7 @@ initialize
 	fileEntry :=self class defaultFileEntry .
 	
 	"Important: We explicitly set a default formatter here, 
-	 so that we don’t need lazy initialization in the getter."
+	 so that we do not need lazy initialization in the getter."
 	formatter := NexDefaultLogFormatter new.
 	useLocking := false.
 ! !
