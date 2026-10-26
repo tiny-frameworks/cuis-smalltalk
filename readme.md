@@ -28,16 +28,16 @@ JSON-RPC, peer-to-peer communication, and other application infrastructure.
 
 ## Components
 
-* [NexUtils-Cache](readme-cache.md)
+* [NexUtils-Cache](readme-cache.md)  
 A lightweight, thread-safe, zero-dependency LRU-Cache with TTL (Time-To-Live) expiration,
 loader pattern support and JSON persistence.
 
-* [NexUtils-Logger](readme-logger.md)
+* [NexUtils-Logger](readme-logger.md)  
 A lightweight logging framework for Cuis applications. NexUtils-Logger uses `NexLockFile`
 where file-based synchronization is required.
 
-* [NexUtils-P2P](readme-p2p.md)
-Peer-to-peer communication infrastructure for Cuis applications.
+* NexUtils-P2P  
+A Peer-to-peer communication infrastructure for Cuis applications. (Under development)
 
 ---
 
