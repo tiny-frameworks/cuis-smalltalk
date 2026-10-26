@@ -1,6 +1,6 @@
-'From Cuis7.9 [latest update: #8266] on 26 October 2026 at 9:50:08 am'!
+'From Cuis7.9 [latest update: #8266] on 26 October 2026 at 5:53:27 pm'!
 'Description '!
-!provides: 'NexLogger' 1 8!
+!provides: 'NexLogger' 1 9!
 !requires: 'Cuis-Base' 79 8266 nil!
 !requires: 'JSON' 1 29 nil!
 SystemOrganization addCategory: #NexLogger!
@@ -309,7 +309,7 @@ clearLog
 	targetAppender clearLog.
 	! !
 
-!NexAsyncAppender methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:32:12 am (UTC)'!
+!NexAsyncAppender methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 4:51:31 pm (UTC)'!
 flush
 	| doneSemaphore |
 
@@ -322,7 +322,7 @@ flush
 	"The main thread waits here until the worker has reached the block."
 	doneSemaphore wait.
 	
-	"When we’re here, the queue is guaranteed to be empty."
+	"When we are here, the queue is guaranteed to be empty."
 	^ self.
 ! !
 
