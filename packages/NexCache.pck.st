@@ -1,37 +1,39 @@
-'From Cuis7.9 [latest update: #8266] on 25 October 2026 at 6:15:28 pm'!
+'From Cuis7.9 [latest update: #8266] on 26 October 2026 at 9:51:07 am'!
 'Description '!
-!provides: 'NexCache' 1 2!
-SystemOrganization addCategory: 'NexCache'!
-SystemOrganization addCategory: 'NexCache-LRUCache'!
+!provides: 'NexCache' 1 3!
+!requires: 'Cuis-Base' 79 8266 nil!
+!requires: 'JSON' 1 29 nil!
+SystemOrganization addCategory: #NexCache!
+SystemOrganization addCategory: #'NexCache-LRUCache'!
 
 
-!classDefinition: #NexLRUCache category: 'NexCache-LRUCache'!
+!classDefinition: #NexLRUCache category: #'NexCache-LRUCache'!
 Object subclass: #NexLRUCache
 	instanceVariableNames: 'capacity ttl cache mutex list cleanupProcess'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexCache-LRUCache'!
-!classDefinition: 'NexLRUCache class' category: 'NexCache-LRUCache'!
+!classDefinition: 'NexLRUCache class' category: #'NexCache-LRUCache'!
 NexLRUCache class
 	instanceVariableNames: ''!
 
-!classDefinition: #NexLRUList category: 'NexCache-LRUCache'!
+!classDefinition: #NexLRUList category: #'NexCache-LRUCache'!
 Object subclass: #NexLRUList
 	instanceVariableNames: 'head tail size'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexCache-LRUCache'!
-!classDefinition: 'NexLRUList class' category: 'NexCache-LRUCache'!
+!classDefinition: 'NexLRUList class' category: #'NexCache-LRUCache'!
 NexLRUList class
 	instanceVariableNames: ''!
 
-!classDefinition: #NexLRUNode category: 'NexCache-LRUCache'!
+!classDefinition: #NexLRUNode category: #'NexCache-LRUCache'!
 Object subclass: #NexLRUNode
 	instanceVariableNames: 'key value expiresAt previous next'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexCache-LRUCache'!
-!classDefinition: 'NexLRUNode class' category: 'NexCache-LRUCache'!
+!classDefinition: 'NexLRUNode class' category: #'NexCache-LRUCache'!
 NexLRUNode class
 	instanceVariableNames: ''!
 
@@ -68,17 +70,85 @@ stopCleanup
 		cleanupProcess := nil ]
 ! !
 
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 4:37:06 pm (UTC)'!
+at: aKey
+
+	^ mutex critical: [
+		cache at: aKey ifPresent: [ :node |
+			node isExpired ifTrue: [
+				self basicRemove: node.
+				nil .
+			] ifFalse: [
+				list moveToFront: node.
+				node value. 
+			] 
+		] 
+	]
+! !
+
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 8:02:46 pm (UTC)'!
+at: aKey ifAbsentPut: aBlock
+	| val |
+	
+	(self at: aKey) ifNotNil: [ :cachedVal | ^ cachedVal ].
+	
+	"Loader ausführen (außerhalb des Mutex, um Locks kurz zu halten)"
+	val := aBlock value.
+	val ifNotNil: [ self at: aKey put: val ].
+	^ val! !
+
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 3:14:22 pm (UTC)'!
+at: aKey ifAbsentPut: aBlock fallback: fallbackValue
+
+	^ [ self at: aKey ifAbsentPut: aBlock ]
+		on: Error
+		do: [ :ex | fallbackValue ]! !
+
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 7:52:12 am (UTC)'!
+at: aKey put: aValue
+
+	^ mutex critical: [
+		| node |
+
+		node := cache at: aKey ifAbsent: [ nil ].
+		node ifNotNil: [
+			node value: aValue.
+			node expiresAt: DateAndTime now + ttl.
+			list moveToFront: node.
+			^ aValue 
+		].
+
+		"Kapazität prüfen und ältestes Element auswerfen"
+		cache size >= capacity ifTrue: [
+			list removeLast ifNotNil: [ :oldest | 
+				cache removeKey: oldest key ifAbsent: [] 
+			]
+		].
+
+		node := NexLRUNode new
+			key: aKey;
+			value: aValue;
+			expiresAt: DateAndTime now + ttl;
+			yourself.
+
+		list addFirst: node.
+		
+		cache at: aKey put: node.
+		aValue 
+	]
+	! !
+
 !NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:57:50 pm (UTC)'!
 cache
 	"Answer the value of cache"
 
 	^ cache! !
 
-!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:57:50 pm (UTC)'!
-cache: anObject
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 7:55:47 am (UTC)'!
+cache: aCacheObject
 	"Set the value of cache"
 
-	cache := anObject! !
+	cache := aCacheObject! !
 
 !NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:57:50 pm (UTC)'!
 capacity
@@ -86,11 +156,11 @@ capacity
 
 	^ capacity! !
 
-!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:57:50 pm (UTC)'!
-capacity: anObject
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 7:56:08 am (UTC)'!
+capacity: aCapacity
 	"Set the value of capacity"
 
-	capacity := anObject! !
+	capacity := aCapacity! !
 
 !NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 6:36:10 am (UTC)'!
 list
@@ -98,11 +168,11 @@ list
 
 	^ list! !
 
-!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 6:36:10 am (UTC)'!
-list: anObject
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 7:56:21 am (UTC)'!
+list: aList
 	"Set the value of list"
 
-	list := anObject! !
+	list := aList! !
 
 !NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:57:50 pm (UTC)'!
 mutex
@@ -110,11 +180,11 @@ mutex
 
 	^ mutex! !
 
-!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:57:50 pm (UTC)'!
-mutex: anObject
+!NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 7:56:32 am (UTC)'!
+mutex: aMutexObject
 	"Set the value of mutex"
 
-	mutex := anObject! !
+	mutex := aMutexObject! !
 
 !NexLRUCache methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 3:12:08 pm (UTC)'!
 size
@@ -204,75 +274,7 @@ keys
 		validKeys 
 	]! !
 
-!NexLRUCache methodsFor: 'as yet unclassified' stamp: 'schorsch 25/Oct/2026, 4:37:06 pm (UTC)'!
-at: aKey
-
-	^ mutex critical: [
-		cache at: aKey ifPresent: [ :node |
-			node isExpired ifTrue: [
-				self basicRemove: node.
-				nil .
-			] ifFalse: [
-				list moveToFront: node.
-				node value. 
-			] 
-		] 
-	]
-! !
-
-!NexLRUCache methodsFor: 'as yet unclassified' stamp: 'schorsch 24/Oct/2026, 8:02:46 pm (UTC)'!
-at: aKey ifAbsentPut: aBlock
-	| val |
-	
-	(self at: aKey) ifNotNil: [ :cachedVal | ^ cachedVal ].
-	
-	"Loader ausführen (außerhalb des Mutex, um Locks kurz zu halten)"
-	val := aBlock value.
-	val ifNotNil: [ self at: aKey put: val ].
-	^ val! !
-
-!NexLRUCache methodsFor: 'as yet unclassified' stamp: 'schorsch 25/Oct/2026, 3:14:22 pm (UTC)'!
-at: aKey ifAbsentPut: aBlock fallback: fallbackValue
-
-	^ [ self at: aKey ifAbsentPut: aBlock ]
-		on: Error
-		do: [ :ex | fallbackValue ]! !
-
-!NexLRUCache methodsFor: 'as yet unclassified' stamp: 'schorsch 25/Oct/2026, 7:52:12 am (UTC)'!
-at: aKey put: aValue
-
-	^ mutex critical: [
-		| node |
-
-		node := cache at: aKey ifAbsent: [ nil ].
-		node ifNotNil: [
-			node value: aValue.
-			node expiresAt: DateAndTime now + ttl.
-			list moveToFront: node.
-			^ aValue 
-		].
-
-		"Kapazität prüfen und ältestes Element auswerfen"
-		cache size >= capacity ifTrue: [
-			list removeLast ifNotNil: [ :oldest | 
-				cache removeKey: oldest key ifAbsent: [] 
-			]
-		].
-
-		node := NexLRUNode new
-			key: aKey;
-			value: aValue;
-			expiresAt: DateAndTime now + ttl;
-			yourself.
-
-		list addFirst: node.
-		
-		cache at: aKey put: node.
-		aValue 
-	]
-	! !
-
-!NexLRUCache methodsFor: 'as yet unclassified' stamp: 'schorsch 25/Oct/2026, 3:50:22 pm (UTC)'!
+!NexLRUCache methodsFor: 'objects from disk' stamp: 'schorsch 25/Oct/2026, 3:50:22 pm (UTC)'!
 loadFromFile: aFilename
 	| fileEntry fileStream rawEntries |
 
@@ -303,7 +305,7 @@ loadFromFile: aFilename
 				cache at: key put: node ] ] ]
 	! !
 
-!NexLRUCache methodsFor: 'as yet unclassified' stamp: 'schorsch 25/Oct/2026, 3:49:27 pm (UTC)'!
+!NexLRUCache methodsFor: 'objects from disk' stamp: 'schorsch 25/Oct/2026, 3:49:27 pm (UTC)'!
 saveToFile: aFilename
 	| entries jsonString fileStream |
 
@@ -326,23 +328,23 @@ saveToFile: aFilename
 		ensure: [ fileStream close ]
 ! !
 
-!NexLRUList methodsFor: 'initialization' stamp: 'schorsch 25/Oct/2026, 6:23:51 am (UTC)'!
+!NexLRUList methodsFor: 'initialization' stamp: 'schorsch 26/Oct/2026, 8:01:20 am (UTC)'!
 initialize
 
 	super initialize.
 	size := 0.
 	
-	"Dummy Sentinel-Nodes erstellen"
+	"create a dummy sentinel-node erstellen"
 	head := NexLRUNode new.
 	tail := NexLRUNode new.
 	
-	"Head und Tail miteinander verbinden"
+	"connect head and tail each together"
 	head next: tail.
 	tail previous: head.! !
 
-!NexLRUList methodsFor: 'moving' stamp: 'schorsch 25/Oct/2026, 6:25:33 am (UTC)'!
+!NexLRUList methodsFor: 'moving' stamp: 'schorsch 26/Oct/2026, 8:01:46 am (UTC)'!
 addFirst: aNode
-	"Fügt einen Knoten direkt hinter dem Sentinel 'head' ein (Most Recently Used)"
+	"Inserts a node directly after the 'head' sentinel (Most Recently Used)"
 
 	aNode next: head next.
 	aNode previous: head.
@@ -354,16 +356,17 @@ addFirst: aNode
 
 	^ aNode! !
 
-!NexLRUList methodsFor: 'moving' stamp: 'schorsch 25/Oct/2026, 6:27:21 am (UTC)'!
+!NexLRUList methodsFor: 'moving' stamp: 'schorsch 26/Oct/2026, 8:02:06 am (UTC)'!
 moveToFront: aNode
-	"Schiebt einen bestehenden Knoten an die Spitze (MRU)"
+	"Moves an existing node to the front (MRU)"
 	
 	self remove: aNode.
 	self addFirst: aNode.! !
 
-!NexLRUList methodsFor: 'moving' stamp: 'schorsch 25/Oct/2026, 6:26:58 am (UTC)'!
+!NexLRUList methodsFor: 'moving' stamp: 'schorsch 26/Oct/2026, 8:02:28 am (UTC)'!
 remove: aNode
-	"Klinkt einen beliebigen bekannten Knoten aus der Liste aus"
+	"Disconnects any specified node from the list"
+	
 	| prevNode nextNode |
 
 	prevNode := aNode previous.
@@ -379,9 +382,9 @@ remove: aNode
 	^ aNode
 ! !
 
-!NexLRUList methodsFor: 'moving' stamp: 'schorsch 25/Oct/2026, 6:27:55 am (UTC)'!
+!NexLRUList methodsFor: 'moving' stamp: 'schorsch 26/Oct/2026, 8:02:50 am (UTC)'!
 removeLast
-	"Entfernt das älteste Element direkt vor dem Sentinel 'tail' (Least Recently Used)"
+	"Removes the oldest element immediately preceding the 'tail' sentinel (Least Recently Used)"
 
 	size = 0 ifTrue: [ ^ nil ].
 	^ self remove: tail previous! !
@@ -392,17 +395,17 @@ head
 
 	^ head! !
 
-!NexLRUList methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 6:23:19 am (UTC)'!
-head: anObject
+!NexLRUList methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 7:58:25 am (UTC)'!
+head: aNode
 	"Set the value of head"
 
-	head := anObject! !
+	head := aNode! !
 
-!NexLRUList methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 6:23:19 am (UTC)'!
-size: anObject
+!NexLRUList methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 7:58:37 am (UTC)'!
+size: aSize
 	"Set the value of size"
 
-	size := anObject! !
+	size := aSize! !
 
 !NexLRUList methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 6:23:19 am (UTC)'!
 tail
@@ -410,11 +413,11 @@ tail
 
 	^ tail! !
 
-!NexLRUList methodsFor: 'accessing' stamp: 'schorsch 25/Oct/2026, 6:23:19 am (UTC)'!
-tail: anObject
+!NexLRUList methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 7:58:48 am (UTC)'!
+tail: aNode
 	"Set the value of tail"
 
-	tail := anObject! !
+	tail := aNode! !
 
 !NexLRUNode methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 8:26:14 pm (UTC)'!
 expiresAt
@@ -422,11 +425,11 @@ expiresAt
 
 	^ expiresAt! !
 
-!NexLRUNode methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 8:26:14 pm (UTC)'!
-expiresAt: anObject
+!NexLRUNode methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:03:24 am (UTC)'!
+expiresAt: aDateTime
 	"Set the value of expiresAt"
 
-	expiresAt := anObject! !
+	expiresAt := aDateTime! !
 
 !NexLRUNode methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 8:26:14 pm (UTC)'!
 key
@@ -434,11 +437,11 @@ key
 
 	^ key! !
 
-!NexLRUNode methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 8:26:14 pm (UTC)'!
-key: anObject
+!NexLRUNode methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:03:34 am (UTC)'!
+key: aKey
 	"Set the value of key"
 
-	key := anObject! !
+	key := aKey! !
 
 !NexLRUNode methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 8:26:14 pm (UTC)'!
 next

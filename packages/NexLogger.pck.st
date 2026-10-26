@@ -1,6 +1,8 @@
-'From Cuis7.9 [latest update: #8266] on 25 October 2026 at 7:28:04 pm'!
+'From Cuis7.9 [latest update: #8266] on 26 October 2026 at 9:50:08 am'!
 'Description '!
-!provides: 'NexLogger' 1 5!
+!provides: 'NexLogger' 1 8!
+!requires: 'Cuis-Base' 79 8266 nil!
+!requires: 'JSON' 1 29 nil!
 SystemOrganization addCategory: #NexLogger!
 SystemOrganization addCategory: #'NexLogger-Formatter'!
 SystemOrganization addCategory: #'NexLogger-Core'!
@@ -307,20 +309,20 @@ clearLog
 	targetAppender clearLog.
 	! !
 
-!NexAsyncAppender methodsFor: 'accessing' stamp: 'schorsch 23/Oct/2026, 11:42:14 am (UTC)'!
+!NexAsyncAppender methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:32:12 am (UTC)'!
 flush
 	| doneSemaphore |
 
 	doneSemaphore := Semaphore new.
 	
-	"Wir schieben den 'Signal'-Block in die Queue.
-	 Er reiht sich HINTER alle noch wartenden Log-Einträge ein."
+	"We push the 'signal' block into the queue.
+	 It takes its place BEHIND all the log entries that are still waiting."
 	queue nextPut: [ doneSemaphore signal ].
 	
-	"Der Main-Thread wartet hier, bis der Worker beim Block angekommen ist."
+	"The main thread waits here until the worker has reached the block."
 	doneSemaphore wait.
 	
-	"Wenn wir hier sind, ist die Queue garantiert leer."
+	"When we’re here, the queue is guaranteed to be empty."
 	^ self.
 ! !
 
@@ -343,13 +345,13 @@ targetAppender
 
 	^ targetAppender! !
 
-!NexAsyncAppender methodsFor: 'accessing' stamp: 'schorsch 23/Oct/2026, 11:47:32 am (UTC)'!
+!NexAsyncAppender methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:32:39 am (UTC)'!
 targetAppender: anAppender
 	"Set the value of targetAppender"
 
 	targetAppender := anAppender.
 
-	"Wir übernehmen den Namen des Targets für Debugging-Zwecke"
+	"We adopt the target's name for debugging purposes."
 	name := 'Async -> ', anAppender name.
 
 	
@@ -368,32 +370,32 @@ workerProcess: aWorkerProcess
 	workerProcess := aWorkerProcess.
 	! !
 
-!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 23/Oct/2026, 12:41:22 pm (UTC)'!
+!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 26/Oct/2026, 8:33:18 am (UTC)'!
 record: aFormattedString
-	"Das ist der 'Hot Path'. Er muss extrem schnell sein.
-	 Wir schieben den String nur in die Queue und kehren sofort zurück."
+	"This isthe 'Hot Path'. It must be extremely fast.
+	 We simply push the string into the queue and return immediately."
 	
 	queue nextPut: aFormattedString.! !
 
-!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 23/Oct/2026, 12:42:11 pm (UTC)'!
+!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 26/Oct/2026, 8:34:54 am (UTC)'!
 startWorker
-	"Startet den Hintergrundprozess, der die Queue abarbeitet."
+	"Starts the background process that processes the queue."
 	
 	self stopWorker.
 	
 	workerProcess := [
 		[ true ] whileTrue: [
 			| entry |
-			entry := queue next. "Wartet hier..."
+			entry := queue next. "Wait here..."
 			
-			"TRICK: Wir prüfen, ob es ein Block ist (für flush) oder ein String (Log)"
+			"We check whether it is a block (for a flush) or a string (a log)."
 			entry isBlock 
 				ifTrue: [ 
-					"Es ist ein Befehl (z.B. vom flush), einfach ausführen"
+					"It is a command (e.g., from flush)—just execute it."
 					entry value 
 				]
 				ifFalse: [ 
-					"Es ist ein Log-Eintrag, ab zum Target damit"
+					"It’s a log entry—send it off to the target."
 					[ targetAppender record: entry ] 
 						on: Error 
 						do: [ :ex | Transcript show: 'AsyncLog Error: '; show: ex description; cr ]
@@ -402,14 +404,14 @@ startWorker
 	] forkAt: Processor userBackgroundPriority named: 'NexLogger Worker'.
 ! !
 
-!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 23/Oct/2026, 11:44:39 am (UTC)'!
+!NexAsyncAppender methodsFor: 'private actions' stamp: 'schorsch 26/Oct/2026, 8:35:33 am (UTC)'!
 stopWorker
 
 	workerProcess ifNotNil: [ 
-		"Erst alles wegschreiben..."
+		"First write everything..."
 		self flush.
 
-		"Dann Prozess beenden"
+		"then terminate process"
 		workerProcess terminate.
 		workerProcess := nil.
 	].
@@ -424,13 +426,13 @@ initialize
 	self startWorker.
 	! !
 
-!NexAsyncAppender class methodsFor: 'instance creation' stamp: 'schorsch 23/Oct/2026, 11:40:57 am (UTC)'!
+!NexAsyncAppender class methodsFor: 'instance creation' stamp: 'schorsch 26/Oct/2026, 8:36:17 am (UTC)'!
 decorate: anAppender
-	"Erzeugt einen Async Wrapper um einen existierenden Appender"
+	"Creates an async wrapper around an existing appender"
 	
 	^ self new
 		targetAppender: anAppender;
-		formatter: anAppender formatter; "Wir übernehmen den Formatter des Originals"
+		formatter: anAppender formatter; "We adopt the formatter of the original."
 		yourself.
 		! !
 
@@ -473,16 +475,16 @@ useLocking: aBool
 	useLocking := aBool.
 	! !
 
-!NexFileAppender methodsFor: 'initialization' stamp: 'schorsch 24/Oct/2026, 2:54:06 pm (UTC)'!
+!NexFileAppender methodsFor: 'initialization' stamp: 'schorsch 26/Oct/2026, 8:37:07 am (UTC)'!
 initialize 
 
 	super initialize.
 	
-	"Default: Logdatei im Working Directory"
+	"Default: LogFile in Working Directory"
 	fileEntry :=self class defaultFileEntry .
 	
-	"Wichtig: Wir setzen hier explizit einen Default Formatter, 
-	 damit wir keine Lazy Init im Getter brauchen."
+	"Important: We explicitly set a default formatter here, 
+	 so that we don’t need lazy initialization in the getter."
 	formatter := NexDefaultLogFormatter new.
 	useLocking := false.
 ! !
@@ -498,9 +500,9 @@ clearLog
 	
 	! !
 
-!NexFileAppender methodsFor: 'logging' stamp: 'schorsch 24/Oct/2026, 3:42:53 pm (UTC)'!
+!NexFileAppender methodsFor: 'logging' stamp: 'schorsch 26/Oct/2026, 8:37:35 am (UTC)'!
 record: aFormattedString
-	"Hier kommt jetzt der BEREITS FORMATIERTE String an."
+	"The string arrives here ALREADY FORMATTED."
 
 	useLocking 
 		ifTrue: [ lockFile critical: [ self writeToFile: aFormattedString ] ]
@@ -508,9 +510,9 @@ record: aFormattedString
 
 ! !
 
-!NexFileAppender methodsFor: 'writing' stamp: 'schorsch 24/Oct/2026, 4:04:40 pm (UTC)'!
+!NexFileAppender methodsFor: 'writing' stamp: 'schorsch 26/Oct/2026, 8:37:51 am (UTC)'!
 writeToFile: aFormattedString
-	"Strategie: Open-Write-Close via Cuis UniFileStream (appendStreamDo:)"
+	"Strategy: Open-Write-Close via Cuis UniFileStream (appendStreamDo:)"
 
 	fileEntry assureExistence.
 	fileEntry appendStreamDo: [ :stream | 
@@ -702,10 +704,10 @@ warn: aMsgOrBlock payload: aPayload
 	
 ! !
 
-!NexLogger methodsFor: 'private' stamp: 'schorsch 23/Oct/2026, 4:15:37 pm (UTC)'!
+!NexLogger methodsFor: 'private' stamp: 'schorsch 26/Oct/2026, 8:29:04 am (UTC)'!
 handleError: aString
 	"handle single message - override oder setze target via block"
-	"Default: schreibe in Transcript (oder delegiere an inner-appender)"
+	"Default: write to Transcript (or delegate to an inner-appender)"
 
 	Transcript show: aString; cr. ! !
 
@@ -724,9 +726,9 @@ logInternalWithTag: tagString message: msg payload: aDictionaryOrArray
 		
 ! !
 
-!NexLogger methodsFor: 'initialization' stamp: 'schorsch 23/Oct/2026, 4:12:06 pm (UTC)'!
+!NexLogger methodsFor: 'initialization' stamp: 'schorsch 26/Oct/2026, 8:29:42 am (UTC)'!
 formatter: aFormatter
-	"Helper: Setzt den Formatter für ALLE aktuellen Appender (Convenience)"
+	"Helper: Sets the formatter for ALL current appenders (Convenience)"
 	
 	appenders do: [ :each | each formatter: aFormatter ].
 ! !
@@ -741,10 +743,10 @@ initialize
 
 	^ self.! !
 
-!NexLogger methodsFor: 'formatting' stamp: 'schorsch 23/Oct/2026, 4:12:42 pm (UTC)'!
+!NexLogger methodsFor: 'formatting' stamp: 'schorsch 26/Oct/2026, 8:30:22 am (UTC)'!
 formatMessage: msg tag: tagString
 
-	"Standardformat: [TAG] message (ohne Timestamp; Timestamp kann hier ergänzt werden)"
+	"Standardformat: [TAG] message (without Timestamp; Timestamp can be added here)"
 	^ '[' , tagString , '] ' , msg.
 	
 ! !
@@ -825,9 +827,9 @@ default
 
 ! !
 
-!NexLogger class methodsFor: 'instance creation' stamp: 'schorsch 24/Oct/2026, 4:48:45 pm (UTC)'!
+!NexLogger class methodsFor: 'instance creation' stamp: 'schorsch 26/Oct/2026, 8:27:42 am (UTC)'!
 initialize
-	"Wird beim Laden des Pakets oder Image-Start aufgerufen"
+	"Called when the package is loaded or the image starts"
 
 	self reset! !
 
@@ -886,10 +888,10 @@ payloadAsDictionary: aPayload
 	^ Dictionary new at: #data put: aPayload; yourself.
 	! !
 
-!NexDefaultLogFormatter methodsFor: 'formatting' stamp: 'schorsch 23/Oct/2026, 5:47:11 pm (UTC)'!
+!NexDefaultLogFormatter methodsFor: 'formatting' stamp: 'schorsch 26/Oct/2026, 8:26:52 am (UTC)'!
 formatMessage: msg tag: tagString
+	"Standardformat: [TAG] message (without Timestamp; a timestamp can be added here)"
 	
-	"Standardformat: [TAG] message (ohne Timestamp; Timestamp kann hier ergänzt werden)"
 	^ '[' , tagString , '] ' , msg.
 ! !
 
@@ -951,31 +953,31 @@ formatMessage: msg tag: tagString payload: aPayload
 
 ! !
 
-!NexLockFile methodsFor: 'mutual exclusion' stamp: 'schorsch 24/Oct/2026, 4:11:09 pm (UTC)'!
+!NexLockFile methodsFor: 'mutual exclusion' stamp: 'schorsch 26/Oct/2026, 8:39:14 am (UTC)'!
 critical: aBlock
 
-	"Führt aBlock aus, während die Lock-Datei existiert (mit Timeout/Retry)"
+	"Executes aBlock while the lock file exists (with timeout/retry)"
 	self obtainLock.
 	
 	^ [ aBlock value ] ensure: [ self releaseLock ]! !
 
-!NexLockFile methodsFor: 'api processes' stamp: 'schorsch 24/Oct/2026, 4:41:34 pm (UTC)'!
+!NexLockFile methodsFor: 'api processes' stamp: 'schorsch 26/Oct/2026, 8:39:35 am (UTC)'!
 currentProcessId
-    "Eindeutige ID der aktuellen Smalltalk-Session / des Smalltalk-Prozesses"
+    "Unique ID of the current Smalltalk session / Smalltalk process"
 
     ^ Processor activeProcess hash printString , '-' , Time millisecondClockValue printString.! !
 
-!NexLockFile methodsFor: 'writing' stamp: 'schorsch 24/Oct/2026, 3:32:43 pm (UTC)'!
+!NexLockFile methodsFor: 'writing' stamp: 'schorsch 26/Oct/2026, 8:40:10 am (UTC)'!
 checkAndCleanStaleLock
-	"Falls das Lock verwaist ist, löschen wir es sicherheitshalber"
+	"If the lock is orphaned, we delete it as a precaution."
 	
 	self isStale ifTrue: [
 		[ fileEntry exists ifTrue: [fileEntry delete.] ] 
 			on: Error 
-			do: [ :ex | "Falls ein anderer Prozess das Lock exakt im selben Moment gelöscht hat" ] ]
+			do: [ :ex | "In case another process deleted the lock at the exact same moment" ] ]
 ! !
 
-!NexLockFile methodsFor: 'writing' stamp: 'schorsch 24/Oct/2026, 3:32:43 pm (UTC)'!
+!NexLockFile methodsFor: 'writing' stamp: 'schorsch 26/Oct/2026, 8:40:47 am (UTC)'!
 obtainLock
 	| startTime delay |
 	
@@ -983,10 +985,10 @@ obtainLock
 	delay := Delay forMilliseconds: retryDelayMilliseconds.
 
 	[ self isLocked ] whileTrue: [
-		"1. Verwaiste Locks automatisch aufräumen"
+		"1. Automatically clean up orphaned locks"
 		self checkAndCleanStaleLock.
 		
-		"2. Auf normales Timeout prüfen"
+		"2. Check for normal timeout"
 		((DateAndTime now - startTime) milliSeconds > timeoutMilliseconds) ifTrue: [ 
 			Error signal: ('Could not obtain file lock for {1} within {2} ms' 
 				format: { fileEntry fullName . timeoutMilliseconds }) ].
@@ -1028,9 +1030,9 @@ fileEntry
 
 	^ fileEntry! !
 
-!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 4:03:31 pm (UTC)'!
+!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:41:16 am (UTC)'!
 fileEntry: aFileReference
-	"Akzeptiert sowohl String-Pfade als auch FileReference-Objekte"
+	"AAccepts both string paths and FileReference objects"
 
 	fileEntry := aFileReference .
 	fileEntry isDirectoryEntry ifTrue: [ 
@@ -1052,11 +1054,11 @@ retryDelayMilliseconds
 
 	^ retryDelayMilliseconds! !
 
-!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:41:56 am (UTC)'!
-retryDelayMilliseconds: anObject
+!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:41:52 am (UTC)'!
+retryDelayMilliseconds: aDuration
 	"Set the value of retryDelayMilliseconds"
 
-	retryDelayMilliseconds := anObject! !
+	retryDelayMilliseconds := aDuration! !
 
 !NexLockFile methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:41:56 am (UTC)'!
 staleTimeoutMilliseconds
@@ -1064,11 +1066,11 @@ staleTimeoutMilliseconds
 
 	^ staleTimeoutMilliseconds! !
 
-!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:41:56 am (UTC)'!
-staleTimeoutMilliseconds: anObject
+!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:42:02 am (UTC)'!
+staleTimeoutMilliseconds: aDuration
 	"Set the value of staleTimeoutMilliseconds"
 
-	staleTimeoutMilliseconds := anObject! !
+	staleTimeoutMilliseconds := aDuration! !
 
 !NexLockFile methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:41:56 am (UTC)'!
 timeoutMilliseconds
@@ -1076,11 +1078,11 @@ timeoutMilliseconds
 
 	^ timeoutMilliseconds! !
 
-!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 24/Oct/2026, 7:41:56 am (UTC)'!
-timeoutMilliseconds: anObject
+!NexLockFile methodsFor: 'accessing' stamp: 'schorsch 26/Oct/2026, 8:42:12 am (UTC)'!
+timeoutMilliseconds: aDuration
 	"Set the value of timeoutMilliseconds"
 
-	timeoutMilliseconds := anObject! !
+	timeoutMilliseconds := aDuration! !
 
 !NexLockFile methodsFor: 'initialization' stamp: 'schorsch 24/Oct/2026, 1:47:00 pm (UTC)'!
 initialize

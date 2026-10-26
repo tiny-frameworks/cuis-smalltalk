@@ -1,6 +1,6 @@
-'From Cuis7.9 [latest update: #8266] on 25 October 2026 at 7:29:04 pm'!
+'From Cuis7.9 [latest update: #8266] on 26 October 2026 at 9:49:10 am'!
 'Description '!
-!provides: 'NexLoggerTests' 1 3!
+!provides: 'NexLoggerTests' 1 4!
 !requires: 'NexLogger' 1 5 nil!
 SystemOrganization addCategory: #'NexLoggerTests-Core'!
 SystemOrganization addCategory: #'NexLoggerTests-Appender'!
@@ -88,20 +88,20 @@ recordTag: tagString message: msg payload: aPayload
 		payload: aPayload.
 		! !
 
-!NexAsyncAppenderTest methodsFor: 'tests' stamp: 'schorsch 24/Oct/2026, 1:37:27 pm (UTC)'!
+!NexAsyncAppenderTest methodsFor: 'tests' stamp: 'schorsch 26/Oct/2026, 8:48:50 am (UTC)'!
 testAsyncLogging
 	
-	"1. Nachricht schicken"
+	"1. Send message"
 	asyncAppender recordTag: 'ASYNC' message: 'Schnell'.
 	
-	"2. Sofort prüfen - Queue ist wahrscheinlich noch nicht abgearbeitet"
-	"Dieser Check ist theoretisch flaky, aber meistens ist der Test schneller als der Worker"
+	"2. Check immediately – the queue has likely not been processed yet."
+	"This check is theoretically flaky, but the test is usually faster than the worker."
 	self assert: memoryAppender logs isEmpty. 
 	
-	"3. FLUSH aufrufen - Warten bis alles durch ist"
+	"3. Invoke FLUSH – wait until everything has gone through"
 	asyncAppender flush.
 	
-	"4. Jetzt MUSS es da sein"
+	"4. It MUST be there now"
 	self assert: memoryAppender logs size equals: 1.
 	self assert: (memoryAppender logs first includesSubString: 'Schnell').
 ! !
@@ -156,13 +156,13 @@ testDefaultFormatterWithDictionaryPayload
 	
 	self assert: mockAppender lastFormattedMessage equals: '[INFO] Response OK (code=200)'! !
 
-!NexLoggerPayloadTest methodsFor: 'tests' stamp: 'schorsch 23/Oct/2026, 5:56:51 pm (UTC)'!
+!NexLoggerPayloadTest methodsFor: 'tests' stamp: 'schorsch 26/Oct/2026, 8:44:28 am (UTC)'!
 testDefaultFormatterWithoutPayload
 
-	logger info: 'System gestartet'.
-	self assert: mockAppender lastFormattedMessage equals: '[INFO] System gestartet'! !
+	logger info: 'System started'.
+	self assert: mockAppender lastFormattedMessage equals: '[INFO] System started'! !
 
-!NexLoggerPayloadTest methodsFor: 'tests' stamp: 'schorsch 23/Oct/2026, 8:29:01 pm (UTC)'!
+!NexLoggerPayloadTest methodsFor: 'tests' stamp: 'schorsch 26/Oct/2026, 8:44:10 am (UTC)'!
 testJsonFormatterWithPayload
 	| jsonDict |
 	
@@ -172,7 +172,7 @@ testJsonFormatterWithPayload
 		info: 'RPC Call' 
 		payload: { #method -> 'ping' . #id -> 1 }.
 	
-	"JSON zurück in Dictionary parsen, um von Keys-Reihenfolge unabhängig zu testen"
+	"Parse JSON back into a dictionary to allow for testing that is independent of key order"
 	jsonDict := Json readFrom: (mockAppender lastFormattedMessage) readStream.
 
 	self assert: (jsonDict at: 'level') equals: 'INFO'.
@@ -214,33 +214,34 @@ testAppenderManagement
 	self assert: logger appenders isEmpty.
 ! !
 
-!NexLoggerTest methodsFor: 'tests' stamp: 'schorsch 23/Oct/2026, 5:44:04 pm (UTC)'!
+!NexLoggerTest methodsFor: 'tests' stamp: 'schorsch 26/Oct/2026, 8:45:42 am (UTC)'!
 testBlockEvaluationPerformance
-	"Prüfen, ob Blöcke NUR ausgeführt werden, wenn das Level passt"
+	"Check whether blocks are executed ONLY if the level is appropriate"
+
 	| wasEvaluated |
 	
 	wasEvaluated := false.
 	
 	logger level: #ERROR.
 	
-	"Info ist unterhalb von Error, Block darf NICHT ausgeführt werden"
+	"Info is below Error; the block must NOT be executed."
 	logger info: [ (wasEvaluated := true) asString. ].
 	self deny: wasEvaluated description: 'Block wurde ausgeführt, obwohl Level zu niedrig war!!!!'.
 
-	"Jetzt testen wir den positiven Fall"
+	"Now we will test the positive case"
 	logger error: [ (wasEvaluated := true) asString. ].
 	self assert: wasEvaluated description: 'Block wurde nicht ausgeführt, obwohl Level passte.'.
 	
 ! !
 
-!NexLoggerTest methodsFor: 'tests' stamp: 'schorsch 23/Oct/2026, 5:50:41 pm (UTC)'!
+!NexLoggerTest methodsFor: 'tests' stamp: 'schorsch 26/Oct/2026, 8:46:19 am (UTC)'!
 testLogLevelFiltering
-	"Prüfen, ob Level eingehalten werden"
+	"Check whether levels are being maintained"
 	
 	logger level: #INFO.
 	
 	logger info: 'Info Message'.
-	logger debug: 'Debug Message'. "Sollte ignoriert werden"
+	logger debug: 'Debug Message'. "Should be ignored"
 	logger error: 'Error Message'.
 	
 	self assert: memoryAppender logs size equals: 2.
@@ -248,11 +249,11 @@ testLogLevelFiltering
 	self assert: (memoryAppender logs last includesSubString: 'Error Message').
 ! !
 
-!NexLoggerTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 23/Oct/2026, 4:32:43 pm (UTC)'!
+!NexLoggerTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 26/Oct/2026, 8:46:42 am (UTC)'!
 setUp
 	super setUp.
 
 	memoryAppender := NexMemoryAppender new.
 	logger := NexLogger new.
-	logger clearAppenders. "Standard Transcript entfernen"
+	logger clearAppenders. "Delete Standard Transcript"
 	logger addAppender: memoryAppender.! !
