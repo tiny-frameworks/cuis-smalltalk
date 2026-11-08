@@ -36,8 +36,8 @@ loader pattern support and JSON persistence.
 A lightweight logging framework for Cuis applications. NexUtils-Logger uses `NexLockFile`
 where file-based synchronization is required.
 
-* NexUtils-P2P  
-A Peer-to-peer communication infrastructure for Cuis applications. (Under development)
+* []NexUtils-P2P](readme-p2p.md)  
+A Peer-to-peer communication infrastructure for Cuis applications.
 
 ---
 
