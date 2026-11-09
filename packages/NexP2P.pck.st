@@ -1,7 +1,7 @@
-'From Cuis7.9 [latest update: #8340] on 8 November 2026 at 7:25:59 pm'!
+'From Cuis7.9 [latest update: #8340] on 9 November 2026 at 9:49:25 am'!
 'Description '!
 !provides: 'NexP2P' '1.7.1'!
-!requires: 'WebClient' '1.47.0' '1.*.*'!
+!requires: 'WebClient' '1.39.1' '1.*.*'!
 !requires: 'JSON' '1.29.0' '1.*.*'!
 SystemOrganization addCategory: #NexP2P!
 SystemOrganization addCategory: #'NexP2P-Core'!
@@ -79,15 +79,12 @@ NexBaseDelegate class
 	instanceVariableNames: ''!
 
 
-!NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 8/Nov/2026, 3:17:45 pm (UTC)'!
+!NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 9/Nov/2026, 8:45:16 am (UTC)'!
 dispatchRequest: aRequest
 	| method params selector result |
 
 	method := aRequest at: 'method' ifAbsent: [nil].
 	params := aRequest at: 'params' ifAbsent: [nil].
-
-	Transcript 
-		show: 'NexDispatcher>>dispatching - method: ', method, ' params: ', params; cr.
 
 	(delegate handlesMethod: method) ifFalse: [
 		^ Dictionary new
@@ -109,14 +106,12 @@ dispatchRequest: aRequest
 		ifTrue: [delegate perform: selector]
 		ifFalse: [delegate perform: selector with: params].
 
-	Transcript 
-		show: 'NexDispatcher>>dispatching - result ', result; cr.
-
 	^ Dictionary new
 		at: 'jsonrpc' put: '2.0';
 		at: 'result' put: result;
 		at: 'id' put: (aRequest at: 'id' ifAbsent: [nil]);
-		yourself! !
+		yourself
+		! !
 
 !NexDispatcher methodsFor: 'accessing' stamp: 'schorsch 6/Nov/2026, 3:24:28 pm (UTC)'!
 delegate
@@ -241,7 +236,7 @@ peerAt: anInteger
 
 	^ peers at: anInteger ifAbsent: [nil]! !
 
-!NexNode methodsFor: 'connection' stamp: 'schorsch 8/Nov/2026, 3:25:50 pm (UTC)'!
+!NexNode methodsFor: 'connection' stamp: 'schorsch 9/Nov/2026, 8:46:12 am (UTC)'!
 acceptWebSocket: aWebSocket
 	| peer session protocol |
 
@@ -257,20 +252,13 @@ acceptWebSocket: aWebSocket
 	session onMessage: [ :data |
 		| request response |
 		request := protocol decode: data.
-
-		Transcript show: 'NexNode>>acceptWebSocket: - request: ', request; cr.
-
 		response := dispatcher dispatchRequest: request.
-		
-		Transcript show: 'NexNode>>acceptWebSocket: - response: ', response; cr.
-		
 		response ifNotNil: [
 			session send: (protocol encode: response)
 		]
 	].
 
 	session onClose: [
-		Transcript show: 'NexNode>>acceptWebSocket: - WebSocket geschlossen'; cr.
 		self removePeer: peer id
 	].
 	session onError: [ :ex |
@@ -426,10 +414,9 @@ encode: aMessage
 
 	^ Json render: aMessage! !
 
-!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 8/Nov/2026, 3:33:41 pm (UTC)'!
+!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 8:47:29 am (UTC)'!
 adoptWebSocket: aWebSocket
 
-self halt.
 	webSocket := NexWebSocket new.
 	webSocket adopt: aWebSocket.
 	self markAsConnected.
@@ -457,10 +444,8 @@ disconnect
 	self markAsDisconnected
 	! !
 
-!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 5/Nov/2026, 9:22:58 am (UTC)'!
+!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 8:48:26 am (UTC)'!
 run
-
-	Transcript show: 'NexSession: run'; cr.
 
 	webSocket run! !
 
@@ -596,11 +581,9 @@ close
 	].
 	self markAsDisconnected! !
 
-!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 8/Nov/2026, 6:19:08 pm (UTC)'!
+!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 8:47:07 am (UTC)'!
 run
 
-	Transcript show: 'NexWebSocket: run'; cr.
-	self halt.
 	webSocket run! !
 
 !NexWebSocket methodsFor: 'initialization' stamp: 'schorsch 4/Nov/2026, 6:23:31 pm (UTC)'!
