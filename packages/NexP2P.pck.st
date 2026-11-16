@@ -1,12 +1,23 @@
-'From Cuis7.9 [latest update: #8340] on 9 November 2026 at 9:49:25 am'!
+'From Cuis7.9 [latest update: #8340] on 12 November 2026 at 5:36:03 pm'!
 'Description '!
 !provides: 'NexP2P' '1.7.1'!
 !requires: 'WebClient' '1.39.1' '1.*.*'!
 !requires: 'JSON' '1.29.0' '1.*.*'!
+!requires: 'NexCryto' '1.3.0' '1.*.*'!
 SystemOrganization addCategory: #NexP2P!
 SystemOrganization addCategory: #'NexP2P-Core'!
 SystemOrganization addCategory: #'NexP2P-Delegate'!
 
+
+!classDefinition: #NexCuisWebSocket category: #'NexP2P-Core'!
+Object subclass: #NexCuisWebSocket
+	instanceVariableNames: 'webSocket stream process state connectHandler messageHandler closeHandler errorHandler'
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2P-Core'!
+!classDefinition: 'NexCuisWebSocket class' category: #'NexP2P-Core'!
+NexCuisWebSocket class
+	instanceVariableNames: ''!
 
 !classDefinition: #NexDispatcher category: #'NexP2P-Core'!
 Object subclass: #NexDispatcher
@@ -78,6 +89,329 @@ Object subclass: #NexBaseDelegate
 NexBaseDelegate class
 	instanceVariableNames: ''!
 
+
+!NexCuisWebSocket methodsFor: 'initialization' stamp: 'schorsch 11/Nov/2026, 3:47:10 pm (UTC)'!
+initialize
+
+	super initialize.
+
+	state := #disconnected! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+closeHandler
+	"Answer the value of closeHandler"
+
+	^ closeHandler! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+closeHandler: anObject
+	"Set the value of closeHandler"
+
+	closeHandler := anObject! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+connectHandler
+	"Answer the value of connectHandler"
+
+	^ connectHandler! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+connectHandler: anObject
+	"Set the value of connectHandler"
+
+	connectHandler := anObject! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+errorHandler
+	"Answer the value of errorHandler"
+
+	^ errorHandler! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+errorHandler: anObject
+	"Set the value of errorHandler"
+
+	errorHandler := anObject! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+messageHandler
+	"Answer the value of messageHandler"
+
+	^ messageHandler! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+messageHandler: anObject
+	"Set the value of messageHandler"
+
+	messageHandler := anObject! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+process
+	"Answer the value of process"
+
+	^ process! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+process: anObject
+	"Set the value of process"
+
+	process := anObject! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+state
+	"Answer the value of state"
+
+	^ state! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+state: anObject
+	"Set the value of state"
+
+	state := anObject! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+stream
+	"Answer the value of stream"
+
+	^ stream! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+stream: anObject
+	"Set the value of stream"
+
+	stream := anObject! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+webSocket
+	"Answer the value of webSocket"
+
+	^ webSocket! !
+
+!NexCuisWebSocket methodsFor: 'accessing' stamp: 'schorsch 11/Nov/2026, 3:48:51 pm (UTC)'!
+webSocket: anObject
+	"Set the value of webSocket"
+
+	webSocket := anObject! !
+
+!NexCuisWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 11/Nov/2026, 4:11:22 pm (UTC)'!
+adopt: aWebSocket
+
+	webSocket := aWebSocket.
+	state := #connected.
+
+	messageHandler ifNotNil: [
+		webSocket onMessage: messageHandler
+	].
+
+	closeHandler ifNotNil: [
+		webSocket onClose: closeHandler
+	].
+
+	errorHandler ifNotNil: [
+		webSocket onError: errorHandler
+	]
+! !
+
+!NexCuisWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 12/Nov/2026, 4:31:12 pm (UTC)'!
+close
+
+	state = #connecting ifTrue: [
+		process ifNotNil: [
+			process == Processor activeProcess ifFalse: [
+				process terminate
+			]
+		]
+	].
+
+	webSocket ifNotNil: [
+		[ webSocket close ] on: Error do: [ :ex | ].
+		webSocket := nil
+	].
+	stream ifNotNil: [
+		[ stream close ] on: Error do: [ :ex | ].
+		stream := nil
+	].
+	state := #disconnected
+	! !
+
+!NexCuisWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 12/Nov/2026, 4:27:36 pm (UTC)'!
+connectTo: aHost port: aPort path: aPath
+
+	state = #connecting ifTrue: [ ^ self ].
+	state = #connected ifTrue: [ ^ self ].
+
+	state := #connecting.
+
+	process := [
+		[
+			[
+				self connectToSynchronously: aHost port: aPort path: aPath
+			] on: Error do: [ :ex |
+				self triggerError: ex
+			]
+		] ensure: [
+			process := nil
+		]
+	] newProcess.
+
+	process resume! !
+
+!NexCuisWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 12/Nov/2026, 3:43:27 pm (UTC)'!
+connectToSynchronously: aHost port: aPort path: aPath
+	| key |
+
+	stream := SocketStream
+		openConnectionToHostNamed: aHost
+		port: aPort.
+
+	stream timeout: 300.
+
+	key := NexCSPRNG generateWebSocketKey.
+
+	(self
+		performHandshakeOn: stream
+		host: aHost
+		port: aPort
+		path: aPath
+		key: key)
+			ifFalse: [
+				self error: 'WebSocket RFC 6455 handshake failed'
+			].
+
+	webSocket := WebSocket13 on: stream.
+	webSocket masking: true.
+
+	messageHandler ifNotNil: [
+		webSocket onMessage: messageHandler
+	].
+	closeHandler ifNotNil: [
+		webSocket onClose: closeHandler
+	].
+	errorHandler ifNotNil: [
+		webSocket onError: errorHandler
+	].
+
+	self triggerConnect! !
+
+!NexCuisWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 11/Nov/2026, 4:06:05 pm (UTC)'!
+onClose: aBlock
+
+	closeHandler := aBlock.
+	webSocket ifNotNil: [
+		webSocket onClose: aBlock
+	]! !
+
+!NexCuisWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 11/Nov/2026, 3:55:02 pm (UTC)'!
+onConnect: aBlock
+
+	connectHandler := aBlock! !
+
+!NexCuisWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 11/Nov/2026, 4:06:23 pm (UTC)'!
+onError: aBlock
+
+	errorHandler := aBlock.
+	webSocket ifNotNil: [
+		webSocket onError: aBlock
+	]! !
+
+!NexCuisWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 11/Nov/2026, 4:05:52 pm (UTC)'!
+onMessage: aBlock
+
+	messageHandler := aBlock.
+	webSocket ifNotNil: [
+		webSocket onMessage: aBlock
+	]! !
+
+!NexCuisWebSocket methodsFor: 'sending' stamp: 'schorsch 11/Nov/2026, 4:58:39 pm (UTC)'!
+handshakeRequestFor: aHost port: aPort path: aPath key: aKey
+	| crlf |
+	
+	crlf := String crlfString.
+
+	^ String streamContents: [ :request |
+		request
+			nextPutAll: 'GET ', aPath, ' HTTP/1.1', crlf;
+			nextPutAll: 'Host: ', aHost, ':', aPort printString, crlf;
+			nextPutAll: 'Upgrade: websocket', crlf;
+			nextPutAll: 'Connection: Upgrade', crlf;
+			nextPutAll: 'Sec-WebSocket-Key: ', aKey, crlf;
+			nextPutAll: 'Sec-WebSocket-Version: 13', crlf;
+			nextPutAll: crlf
+	]! !
+
+!NexCuisWebSocket methodsFor: 'sending' stamp: 'schorsch 11/Nov/2026, 5:14:42 pm (UTC)'!
+performHandshakeOn: aStream host: aHost port: aPort path: aPath key: aKey
+	| request statusLine headers |
+
+	request := self
+		handshakeRequestFor: aHost
+		port: aPort
+		path: aPath
+		key: aKey.
+
+	aStream nextPutAll: request.
+	aStream flush.
+
+	statusLine := aStream upToAll: String crlfString.
+	headers := WebUtils readHeadersFrom: aStream.
+
+	^ self
+		validateHandshakeStatus: statusLine
+		headers: headers
+		key: aKey! !
+
+!NexCuisWebSocket methodsFor: 'sending' stamp: 'schorsch 11/Nov/2026, 3:52:07 pm (UTC)'!
+send: aString
+
+	webSocket send: aString! !
+
+!NexCuisWebSocket methodsFor: 'sending' stamp: 'schorsch 11/Nov/2026, 4:36:04 pm (UTC)'!
+triggerConnect
+
+	state := #connected.
+
+	connectHandler ifNotNil: [
+		connectHandler value
+	]! !
+
+!NexCuisWebSocket methodsFor: 'sending' stamp: 'schorsch 12/Nov/2026, 3:45:35 pm (UTC)'!
+triggerError: anError
+
+	self close.
+	errorHandler ifNotNil: [
+		errorHandler value: anError
+	]
+! !
+
+!NexCuisWebSocket methodsFor: 'sending' stamp: 'schorsch 11/Nov/2026, 5:05:07 pm (UTC)'!
+validateHandshakeStatus: aStatusLine headers: aHeaders key: aKey
+	| acceptHeader upgradeHeader connectionHeader expectedAccept |
+	
+	(aStatusLine beginsWith: 'HTTP/1.1 101 ')
+		ifFalse: [ ^ false ].
+
+	upgradeHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'upgrade' ]
+		ifNone: [ ^ false ].
+
+	upgradeHeader value asLowercase = 'websocket'
+		ifFalse: [ ^ false ].
+
+	connectionHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'connection' ]
+		ifNone: [ ^ false ].
+
+	(connectionHeader value asLowercase includesSubString: 'upgrade')
+		ifFalse: [ ^ false ].
+		
+	acceptHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'sec-websocket-accept' ]
+		ifNone: [ ^ false ].
+
+	expectedAccept := WebUtils webSocketHash13: aKey.
+
+	^ acceptHeader value = expectedAccept
+	! !
 
 !NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 9/Nov/2026, 8:45:16 am (UTC)'!
 dispatchRequest: aRequest
@@ -154,6 +488,11 @@ markAsRunning
 markAsStopped
 
 	state := #stopped! !
+
+!NexNode methodsFor: 'private' stamp: 'schorsch 9/Nov/2026, 1:13:12 pm (UTC)'!
+newServer
+
+	^ WebServer new! !
 
 !NexNode methodsFor: 'accessing' stamp: 'schorsch 3/Nov/2026, 4:37:42 pm (UTC)'!
 delegate
@@ -276,12 +615,12 @@ removePeer: anInteger
 
 	peers removeKey: anInteger ifAbsent: []! !
 
-!NexNode methodsFor: 'lifecycle' stamp: 'schorsch 8/Nov/2026, 3:23:10 pm (UTC)'!
+!NexNode methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 1:13:45 pm (UTC)'!
 start
 
 	state == #running ifTrue: [^ self].
 
-	server := WebServer new.
+	server := self newServer.
 	server addService: '/p2p' action: [ :req |
 		| ws |
 		Transcript show: 'NexNode>>start - WebSocket-Anfrage'; cr.
@@ -597,6 +936,11 @@ onClose: aBlock
 
 	webSocket onClose: aBlock! !
 
+!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 9/Nov/2026, 6:06:49 pm (UTC)'!
+onConnect: aBlock
+
+	webSocket onConnect: aBlock! !
+
 !NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 4/Nov/2026, 6:32:12 pm (UTC)'!
 onError: aBlock
 
@@ -607,11 +951,9 @@ onMessage: aBlock
 
 	webSocket onMessage: aBlock! !
 
-!NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 8/Nov/2026, 3:29:29 pm (UTC)'!
+!NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 9/Nov/2026, 12:28:30 pm (UTC)'!
 echo: anObject
 
-	Transcript show: 'NexBaseDelegate>>echo: - anObject: ', anObject; cr.
-	
 	^ anObject! !
 
 !NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 6/Nov/2026, 3:22:43 pm (UTC)'!
