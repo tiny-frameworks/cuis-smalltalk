@@ -1,4 +1,4 @@
-'From Cuis7.9 [latest update: #8340] on 12 November 2026 at 5:36:03 pm'!
+'From Cuis7.9 [latest update: #8340] on 17 November 2026 at 9:17:19 am'!
 'Description '!
 !provides: 'NexP2P' '1.7.1'!
 !requires: 'WebClient' '1.39.1' '1.*.*'!
@@ -301,7 +301,7 @@ onClose: aBlock
 		webSocket onClose: aBlock
 	]! !
 
-!NexCuisWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 11/Nov/2026, 3:55:02 pm (UTC)'!
+!NexCuisWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 17/Nov/2026, 8:02:34 am (UTC)'!
 onConnect: aBlock
 
 	connectHandler := aBlock! !
@@ -500,11 +500,12 @@ delegate
 
 	^ delegate! !
 
-!NexNode methodsFor: 'accessing' stamp: 'schorsch 3/Nov/2026, 4:43:50 pm (UTC)'!
+!NexNode methodsFor: 'accessing' stamp: 'schorsch 17/Nov/2026, 7:41:45 am (UTC)'!
 delegate: aDelegate
 	"Set the value of delegate"
 
 	delegate := aDelegate.
+	self dispatcher delegate: aDelegate.
 ! !
 
 !NexNode methodsFor: 'accessing' stamp: 'schorsch 3/Nov/2026, 4:37:42 pm (UTC)'!
