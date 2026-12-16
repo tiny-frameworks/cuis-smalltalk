@@ -1,12 +1,12 @@
-'From Cuis7.9 [latest update: #8340] on 17 November 2026 at 9:17:19 am'!
+'From Cuis7.9 [latest update: #8340] on 16 December 2026 at 6:59:41 pm'!
 'Description '!
 !provides: 'NexP2P' '1.7.1'!
-!requires: 'WebClient' '1.39.1' '1.*.*'!
+!requires: 'WebClient' '2.0.0' '2.*.*'!
 !requires: 'JSON' '1.29.0' '1.*.*'!
-!requires: 'NexCryto' '1.3.0' '1.*.*'!
 SystemOrganization addCategory: #NexP2P!
 SystemOrganization addCategory: #'NexP2P-Core'!
 SystemOrganization addCategory: #'NexP2P-Delegate'!
+SystemOrganization addCategory: #'NexP2P-Cuis'!
 
 
 !classDefinition: #NexCuisWebSocket category: #'NexP2P-Core'!
@@ -31,7 +31,7 @@ NexDispatcher class
 
 !classDefinition: #NexNode category: #'NexP2P-Core'!
 Object subclass: #NexNode
-	instanceVariableNames: 'peers delegate dispatcher server state nexPeerID'
+	instanceVariableNames: 'peers delegate dispatcher server platform state nexPeerID'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2P-Core'!
@@ -51,7 +51,7 @@ NexPeer class
 
 !classDefinition: #NexProtocol category: #'NexP2P-Core'!
 Object subclass: #NexProtocol
-	instanceVariableNames: ''
+	instanceVariableNames: 'platform'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2P-Core'!
@@ -61,7 +61,7 @@ NexProtocol class
 
 !classDefinition: #NexSession category: #'NexP2P-Core'!
 Object subclass: #NexSession
-	instanceVariableNames: 'peer webSocket state'
+	instanceVariableNames: 'peer webSocket platform state connectHandler messageHandler closeHandler errorHandler nextRequestId pendingRequests requestMutex'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2P-Core'!
@@ -71,12 +71,22 @@ NexSession class
 
 !classDefinition: #NexWebSocket category: #'NexP2P-Core'!
 Object subclass: #NexWebSocket
-	instanceVariableNames: 'webSocket state'
+	instanceVariableNames: 'webSocket platform process state connectHandler messageHandler closeHandler errorHandler'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2P-Core'!
 !classDefinition: 'NexWebSocket class' category: #'NexP2P-Core'!
 NexWebSocket class
+	instanceVariableNames: ''!
+
+!classDefinition: #NexCuisPlatform category: #'NexP2P-Cuis'!
+Object subclass: #NexCuisPlatform
+	instanceVariableNames: ''
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2P-Cuis'!
+!classDefinition: 'NexCuisPlatform class' category: #'NexP2P-Cuis'!
+NexCuisPlatform class
 	instanceVariableNames: ''!
 
 !classDefinition: #NexBaseDelegate category: #'NexP2P-Delegate'!
@@ -256,7 +266,7 @@ connectTo: aHost port: aPort path: aPath
 
 	process resume! !
 
-!NexCuisWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 12/Nov/2026, 3:43:27 pm (UTC)'!
+!NexCuisWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 16/Dec/2026, 5:02:31 pm (UTC)'!
 connectToSynchronously: aHost port: aPort path: aPath
 	| key |
 
@@ -266,7 +276,8 @@ connectToSynchronously: aHost port: aPort path: aPath
 
 	stream timeout: 300.
 
-	key := NexCSPRNG generateWebSocketKey.
+	"key := NexCSPRNG generateWebSocketKey."
+	key := NexCuisPlatform randomBytes: 16.
 
 	(self
 		performHandshakeOn: stream
@@ -459,12 +470,13 @@ delegate: anObject
 
 	delegate := anObject! !
 
-!NexNode methodsFor: 'initialization' stamp: 'schorsch 6/Nov/2026, 3:35:28 pm (UTC)'!
+!NexNode methodsFor: 'initialization' stamp: 'schorsch 13/Dec/2026, 5:22:39 pm (UTC)'!
 initialize
 	
 	super initialize.
 	
 	peers := Dictionary new.
+	platform := self class defaultPlatform.
 	
 	delegate := self class defaultDelegate.
 	dispatcher := self class defaultDispatcher.
@@ -472,6 +484,81 @@ initialize
 	
 	nexPeerID := 0.
 	state := #stopped! !
+
+!NexNode methodsFor: 'private' stamp: 'schorsch 16/Dec/2026, 5:13:58 pm (UTC)'!
+acceptWebSocket: aWebSocket
+	| peer session |
+
+	peer := NexPeer new.
+	self addPeer: peer.
+
+	session := NexSession new.
+	self configureSession: session forPeer: peer.
+	session adoptWebSocket: aWebSocket.
+	session run! !
+
+!NexNode methodsFor: 'private' stamp: 'schorsch 16/Dec/2026, 5:28:03 pm (UTC)'!
+configureSession: aSession forPeer: aPeer
+	| protocol |
+
+	protocol := NexProtocol new.
+	protocol platform: platform.
+
+	aSession platform: platform.
+	aSession peer: aPeer.
+
+	aSession onMessage: [ :data |
+		| message |
+		message := protocol decode: data.
+		(message includesKey: 'method')
+			ifTrue: [
+				| response |
+				response := dispatcher dispatchRequest: message.
+				response ifNotNil: [
+					aSession send: (protocol encode: response)
+				]
+			]
+			ifFalse: [
+				aSession handleIncomingResponse: message
+			]
+	].
+
+	aSession onClose: [
+		self removePeer: aPeer id
+	].
+
+	aSession onError: [ :ex |
+		Transcript
+			show: 'NexNode - WebSocket-Fehler (Peer ';
+			show: aPeer id printString;
+			show: '): ';
+			show: ex description;
+			cr
+	]! !
+
+!NexNode methodsFor: 'private' stamp: 'schorsch 16/Dec/2026, 5:14:51 pm (UTC)'!
+connectToHost: aHost port: aPort
+
+	^ self connectToHost: aHost port: aPort onConnect: nil! !
+
+!NexNode methodsFor: 'private' stamp: 'schorsch 16/Dec/2026, 5:14:37 pm (UTC)'!
+connectToHost: aHost port: aPort onConnect: aBlock
+	| peer session |
+
+	peer := NexPeer new
+		address: aHost;
+		port: aPort;
+		yourself.
+	self addPeer: peer.
+
+	session := NexSession new.
+	self configureSession: session forPeer: peer.
+	aBlock ifNotNil: [
+		session onConnect: [ aBlock value: peer ]
+	].
+	session connect.
+
+	^ peer! !
 
 !NexNode methodsFor: 'private' stamp: 'schorsch 3/Nov/2026, 4:38:19 pm (UTC)'!
 dispatcher: aDispatcher
@@ -521,6 +608,12 @@ nexPeerID
 	nexPeerID := nexPeerID + 1.
 	^ nexPeerID! !
 
+!NexNode methodsFor: 'accessing' stamp: 'schorsch 13/Dec/2026, 5:22:59 pm (UTC)'!
+nexPeerID: anObject
+	"Set the value of nexPeerID"
+
+	nexPeerID := anObject! !
+
 !NexNode methodsFor: 'accessing' stamp: 'schorsch 3/Nov/2026, 4:37:42 pm (UTC)'!
 peers
 	"Answer the value of peers"
@@ -532,6 +625,18 @@ peers: aPeerColl
 	"Set the value of peers"
 
 	peers := aPeerColl! !
+
+!NexNode methodsFor: 'accessing' stamp: 'schorsch 13/Dec/2026, 5:22:59 pm (UTC)'!
+platform
+	"Answer the value of platform"
+
+	^ platform! !
+
+!NexNode methodsFor: 'accessing' stamp: 'schorsch 13/Dec/2026, 5:22:59 pm (UTC)'!
+platform: anObject
+	"Set the value of platform"
+
+	platform := anObject! !
 
 !NexNode methodsFor: 'accessing' stamp: 'schorsch 3/Nov/2026, 4:48:19 pm (UTC)'!
 port
@@ -576,78 +681,37 @@ peerAt: anInteger
 
 	^ peers at: anInteger ifAbsent: [nil]! !
 
-!NexNode methodsFor: 'connection' stamp: 'schorsch 9/Nov/2026, 8:46:12 am (UTC)'!
-acceptWebSocket: aWebSocket
-	| peer session protocol |
-
-	peer := NexPeer new.
-	self addPeer: peer.
-
-	session := NexSession new.
-	session peer: peer.
-	session adoptWebSocket: aWebSocket.
-
-	protocol := NexProtocol new.
-
-	session onMessage: [ :data |
-		| request response |
-		request := protocol decode: data.
-		response := dispatcher dispatchRequest: request.
-		response ifNotNil: [
-			session send: (protocol encode: response)
-		]
-	].
-
-	session onClose: [
-		self removePeer: peer id
-	].
-	session onError: [ :ex |
-		Transcript
-			show: 'NexNode>>acceptWebSocket: - WebSocket-Fehler: ';
-			show: ex description;
-			cr
-	].
-
-	session run
-	! !
-
 !NexNode methodsFor: 'lifecycle' stamp: 'schorsch 3/Nov/2026, 5:16:10 pm (UTC)'!
 removePeer: anInteger
 
 	peers removeKey: anInteger ifAbsent: []! !
 
-!NexNode methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 1:13:45 pm (UTC)'!
+!NexNode methodsFor: 'lifecycle' stamp: 'schorsch 16/Dec/2026, 5:42:30 pm (UTC)'!
 start
 
-	state == #running ifTrue: [^ self].
+	^ self startOnPort: self class defaultPort! !
 
-	server := self newServer.
-	server addService: '/p2p' action: [ :req |
-		| ws |
-		Transcript show: 'NexNode>>start - WebSocket-Anfrage'; cr.
+!NexNode methodsFor: 'lifecycle' stamp: 'schorsch 16/Dec/2026, 5:42:14 pm (UTC)'!
+startOnPort: aPort
 
-		ws := req asWebSocket.
-		Transcript show: 'NexNode>>start - WebSocket erzeugt'; cr.
-		ws timeout: 300.
-
-		self acceptWebSocket: ws
-	].
+	state == #running ifTrue: [ ^ self ].
 
 	[
-		server listenOn: self class defaultPort.
+		server := platform
+			startServerOn: aPort
+			path: '/p2p'
+			onAccept: [ :ws | self acceptWebSocket: ws ].
 		self markAsRunning
 	] on: Error do: [ :exception |
-		server ifNotNil: [server destroy].
 		server := nil.
 		self markAsStopped.
 		exception pass
-	].
-! !
+	]! !
 
-!NexNode methodsFor: 'lifecycle' stamp: 'schorsch 5/Nov/2026, 9:26:55 am (UTC)'!
+!NexNode methodsFor: 'lifecycle' stamp: 'schorsch 13/Dec/2026, 5:24:25 pm (UTC)'!
 stop
 
-	state == #stopped ifTrue: [^ self].
+	state == #stopped ifTrue: [ ^ self ].
 
 	peers valuesDo: [ :peer |
 		peer session ifNotNil: [ :session |
@@ -655,16 +719,32 @@ stop
 		]
 	].
 
-	server ifNotNil: [
-		[ server destroy ] on: Error do: [ :ex |
-			Transcript show: 'NexNode: Fehler beim Stoppen des Servers: ';
-				show: ex description; cr
-		].
-		server := nil
-	].
+	platform stopServer: server.
+	server := nil.
 
-	self markAsStopped
-	! !
+	self markAsStopped! !
+
+!NexNode methodsFor: 'rpc' stamp: 'schorsch 16/Dec/2026, 5:29:23 pm (UTC)'!
+sendRequest: aMethod params: aParams toPeer: aPeerId
+
+	^ self
+		sendRequest: aMethod
+		params: aParams
+		toPeer: aPeerId
+		timeoutMilliseconds: 5000! !
+
+!NexNode methodsFor: 'rpc' stamp: 'schorsch 16/Dec/2026, 5:28:53 pm (UTC)'!
+sendRequest: aMethod params: aParams toPeer: aPeerId timeoutMilliseconds: aTimeoutMs
+	| peer |
+
+	peer := self peerAt: aPeerId.
+	peer ifNil: [ self error: 'Unbekannter Peer: ', aPeerId printString ].
+	peer session ifNil: [ self error: 'Peer hat keine aktive Session: ', aPeerId printString ].
+
+	^ peer session
+		sendRequest: aMethod
+		params: aParams
+		timeoutMilliseconds: aTimeoutMs! !
 
 !NexNode methodsFor: 'testing' stamp: 'schorsch 4/Nov/2026, 6:01:40 pm (UTC)'!
 isRunning
@@ -685,6 +765,11 @@ defaultDelegate
 defaultDispatcher
 
 	^NexDispatcher new.! !
+
+!NexNode class methodsFor: 'defaults' stamp: 'schorsch 13/Dec/2026, 5:29:27 pm (UTC)'!
+defaultPlatform
+
+	^ NexCuisPlatform new! !
 
 !NexNode class methodsFor: 'defaults' stamp: 'schorsch 3/Nov/2026, 4:46:52 pm (UTC)'!
 defaultPort
@@ -744,34 +829,101 @@ session: aSession
 
 	session := aSession! !
 
-!NexProtocol methodsFor: 'decoding' stamp: 'schorsch 4/Nov/2026, 6:44:23 pm (UTC)'!
+!NexProtocol methodsFor: 'initialization' stamp: 'schorsch 13/Dec/2026, 5:17:42 pm (UTC)'!
+initialize
+
+	super initialize.
+	platform := NexNode defaultPlatform
+! !
+
+!NexProtocol methodsFor: 'decoding' stamp: 'schorsch 13/Dec/2026, 5:19:11 pm (UTC)'!
 decode: aString
 
-	^ Json readFrom: aString readStream! !
+	^ platform jsonDecode: aString
+! !
 
-!NexProtocol methodsFor: 'encoding' stamp: 'schorsch 4/Nov/2026, 6:44:11 pm (UTC)'!
+!NexProtocol methodsFor: 'encoding' stamp: 'schorsch 13/Dec/2026, 5:19:29 pm (UTC)'!
 encode: aMessage
 
-	^ Json render: aMessage! !
+	^ platform jsonEncode: aMessage! !
 
-!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 8:47:29 am (UTC)'!
+!NexProtocol methodsFor: 'accessing' stamp: 'schorsch 13/Dec/2026, 5:16:30 pm (UTC)'!
+platform
+	"Answer the value of platform"
+
+	^ platform! !
+
+!NexProtocol methodsFor: 'accessing' stamp: 'schorsch 13/Dec/2026, 5:16:30 pm (UTC)'!
+platform: anObject
+	"Set the value of platform"
+
+	platform := anObject! !
+
+!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 16/Dec/2026, 8:18:24 am (UTC)'!
 adoptWebSocket: aWebSocket
 
 	webSocket := NexWebSocket new.
+	webSocket platform: platform.
 	webSocket adopt: aWebSocket.
+	self attachHandlersToWebSocket.
 	self markAsConnected.
 	peer ifNotNil: [
 		peer session: self
 	]! !
 
-!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 4/Nov/2026, 6:09:56 pm (UTC)'!
+!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 16/Dec/2026, 8:19:43 am (UTC)'!
 connect
-	"Establish a WebSocket connection to the peer."! !
 
-!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 4/Nov/2026, 6:26:19 pm (UTC)'!
+	self connectToPath: '/p2p'! !
+
+!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 16/Dec/2026, 8:19:18 am (UTC)'!
+connectToPath: aPath
+
+	self isConnected ifTrue: [ ^ self ].
+	peer ifNil: [ self error: 'NexSession benötigt einen Peer zum Verbinden' ].
+
+	webSocket := NexWebSocket new.
+	webSocket platform: platform.
+	self attachHandlersToWebSocket.
+
+	webSocket onConnect: [
+		self markAsConnected.
+		peer ifNotNil: [
+			peer session: self
+		].
+		connectHandler ifNotNil: [
+			connectHandler value
+		].
+		webSocket run
+	].
+
+	webSocket
+		connectTo: peer address
+		port: peer port
+		path: aPath! !
+
+!NexSession methodsFor: 'lifecycle' stamp: 'schorsch 16/Dec/2026, 5:27:29 pm (UTC)'!
 disconnect
+	| handlers |
 
-	self isDisconnected ifTrue: [^ self].
+	self isDisconnected ifTrue: [ ^ self ].
+
+	handlers := requestMutex critical: [
+		| values |
+		values := pendingRequests values.
+		pendingRequests removeAll.
+		values
+	].
+	handlers do: [ :each |
+		each value: (Dictionary new
+			at: 'jsonrpc' put: '2.0';
+			at: 'error' put: (Dictionary new
+				at: 'code' put: -32000;
+				at: 'message' put: 'Session disconnected';
+				yourself);
+			yourself)
+	].
+
 	webSocket ifNotNil: [
 		webSocket close.
 		webSocket := nil
@@ -781,8 +933,7 @@ disconnect
 			peer session: nil
 		]
 	].
-	self markAsDisconnected
-	! !
+	self markAsDisconnected! !
 
 !NexSession methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 8:48:26 am (UTC)'!
 run
@@ -800,6 +951,16 @@ peer: aPeer
 	"Set the value of peer"
 
 	peer := aPeer! !
+
+!NexSession methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:16:33 am (UTC)'!
+platform
+
+	^ platform! !
+
+!NexSession methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:16:51 am (UTC)'!
+platform: aPlatform
+
+	platform := aPlatform! !
 
 !NexSession methodsFor: 'accessing' stamp: 'schorsch 4/Nov/2026, 5:55:30 pm (UTC)'!
 state
@@ -819,6 +980,84 @@ webSocket
 
 	^ webSocket! !
 
+!NexSession methodsFor: 'rpc' stamp: 'schorsch 16/Dec/2026, 5:27:09 pm (UTC)'!
+handleIncomingResponse: aMessage
+	| id handler |
+
+	id := aMessage at: 'id' ifAbsent: [ ^ self ].
+	handler := requestMutex critical: [
+		pendingRequests removeKey: id ifAbsent: [ nil ]
+	].
+
+	handler ifNotNil: [
+		handler value: aMessage
+	]! !
+
+!NexSession methodsFor: 'rpc' stamp: 'schorsch 16/Dec/2026, 5:25:15 pm (UTC)'!
+sendRequest: aMethod params: aParams onResponse: aBlock
+	| id protocol request |
+
+	self isConnected ifFalse: [
+		self error: 'Keine aktive Session'
+	].
+
+	id := self nextRequestId.
+	protocol := NexProtocol new.
+	protocol platform: platform.
+
+	request := Dictionary new
+		at: 'jsonrpc' put: '2.0';
+		at: 'method' put: aMethod;
+		at: 'id' put: id;
+		yourself.
+	aParams ifNotNil: [
+		request at: 'params' put: aParams
+	].
+
+	requestMutex critical: [
+		pendingRequests at: id put: aBlock
+	].
+
+	self send: (protocol encode: request).
+	^ id! !
+
+!NexSession methodsFor: 'rpc' stamp: 'schorsch 16/Dec/2026, 5:36:50 pm (UTC)'!
+sendRequest: aMethod params: aParams timeoutMilliseconds: aTimeoutMs
+	| semaphore responseMessage requestId timedOut |
+
+	semaphore := Semaphore new.
+	responseMessage := nil.
+
+	requestId := self
+		sendRequest: aMethod
+		params: aParams
+		onResponse: [ :msg |
+			responseMessage := msg.
+			semaphore signal
+		].
+	
+	timedOut := semaphore waitTimeoutMSecs: aTimeoutMs.
+	timedOut ifTrue: [
+		requestMutex critical: [ pendingRequests removeKey: requestId ifAbsent: [ nil ] ].
+		self error: 'JSON-RPC Request Timeout: ', aMethod
+	].
+
+	(responseMessage includesKey: 'error') ifTrue: [
+		| err |
+		err := responseMessage at: 'error'.
+		self error: (err at: 'message' ifAbsent: [ 'JSON-RPC Error' ])
+	].
+
+	^ responseMessage at: 'result' ifAbsent: [ nil ]! !
+
+!NexSession methodsFor: 'private' stamp: 'schorsch 16/Dec/2026, 8:17:51 am (UTC)'!
+attachHandlersToWebSocket
+
+	webSocket ifNil: [ ^ self ].
+	messageHandler ifNotNil: [ webSocket onMessage: messageHandler ].
+	closeHandler ifNotNil: [ webSocket onClose: closeHandler ].
+	errorHandler ifNotNil: [ webSocket onError: errorHandler ]! !
+
 !NexSession methodsFor: 'private' stamp: 'schorsch 4/Nov/2026, 6:04:36 pm (UTC)'!
 markAsConnected
 
@@ -828,6 +1067,14 @@ markAsConnected
 markAsDisconnected
 
 	state := #disconnected! !
+
+!NexSession methodsFor: 'private' stamp: 'schorsch 16/Dec/2026, 5:24:34 pm (UTC)'!
+nextRequestId
+
+	^ requestMutex critical: [
+		nextRequestId := nextRequestId + 1.
+		nextRequestId
+	]! !
 
 !NexSession methodsFor: 'testing' stamp: 'schorsch 4/Nov/2026, 6:00:33 pm (UTC)'!
 isConnected
@@ -839,20 +1086,38 @@ isDisconnected
 
 	^ state == #disconnected! !
 
-!NexSession methodsFor: 'events-triggering' stamp: 'schorsch 4/Nov/2026, 6:35:29 pm (UTC)'!
+!NexSession methodsFor: 'events-triggering' stamp: 'schorsch 16/Dec/2026, 8:20:05 am (UTC)'!
 onClose: aBlock
 
-	webSocket onClose: aBlock! !
+	closeHandler := aBlock.
+	webSocket ifNotNil: [ webSocket onClose: aBlock ]! !
 
-!NexSession methodsFor: 'events-triggering' stamp: 'schorsch 4/Nov/2026, 6:35:39 pm (UTC)'!
+!NexSession methodsFor: 'events-triggering' stamp: 'schorsch 16/Dec/2026, 8:20:21 am (UTC)'!
+onConnect: aBlock
+
+	connectHandler := aBlock! !
+
+!NexSession methodsFor: 'events-triggering' stamp: 'schorsch 16/Dec/2026, 8:20:35 am (UTC)'!
 onError: aBlock
 
-	webSocket onError: aBlock! !
+	errorHandler := aBlock.
+	webSocket ifNotNil: [ webSocket onError: aBlock ]! !
 
-!NexSession methodsFor: 'events-triggering' stamp: 'schorsch 4/Nov/2026, 6:35:18 pm (UTC)'!
+!NexSession methodsFor: 'events-triggering' stamp: 'schorsch 16/Dec/2026, 8:20:52 am (UTC)'!
 onMessage: aBlock
 
-	webSocket onMessage: aBlock! !
+	messageHandler := aBlock.
+	webSocket ifNotNil: [ webSocket onMessage: aBlock ]! !
+
+!NexSession methodsFor: 'initialization' stamp: 'schorsch 16/Dec/2026, 5:24:18 pm (UTC)'!
+initialize
+
+	super initialize.
+	
+	platform := NexNode defaultPlatform.
+	nextRequestId := 0.
+	pendingRequests := Dictionary new.
+	requestMutex := Mutex new! !
 
 !NexSession methodsFor: 'sending' stamp: 'schorsch 4/Nov/2026, 6:34:21 pm (UTC)'!
 send: aString
@@ -882,6 +1147,78 @@ isDisconnected
 
 	^ state == #disconnected! !
 
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+closeHandler
+	"Answer the value of closeHandler"
+
+	^ closeHandler! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+closeHandler: anObject
+	"Set the value of closeHandler"
+
+	closeHandler := anObject! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+connectHandler
+	"Answer the value of connectHandler"
+
+	^ connectHandler! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+connectHandler: anObject
+	"Set the value of connectHandler"
+
+	connectHandler := anObject! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+errorHandler
+	"Answer the value of errorHandler"
+
+	^ errorHandler! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+errorHandler: anObject
+	"Set the value of errorHandler"
+
+	errorHandler := anObject! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+messageHandler
+	"Answer the value of messageHandler"
+
+	^ messageHandler! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+messageHandler: anObject
+	"Set the value of messageHandler"
+
+	messageHandler := anObject! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+platform
+	"Answer the value of platform"
+
+	^ platform! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+platform: anObject
+	"Set the value of platform"
+
+	platform := anObject! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+process
+	"Answer the value of process"
+
+	^ process! !
+
+!NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:40:13 pm (UTC)'!
+process: anObject
+	"Set the value of process"
+
+	process := anObject! !
+
 !NexWebSocket methodsFor: 'accessing' stamp: 'schorsch 4/Nov/2026, 6:19:50 pm (UTC)'!
 state
 	"Answer the value of state"
@@ -906,51 +1243,320 @@ webSocket: aWebSocket
 
 	webSocket := aWebSocket! !
 
-!NexWebSocket methodsFor: 'sending' stamp: 'schorsch 4/Nov/2026, 6:33:28 pm (UTC)'!
+!NexWebSocket methodsFor: 'sending' stamp: 'schorsch 15/Dec/2026, 4:46:52 pm (UTC)'!
 send: aString
 
 	webSocket send: aString! !
 
-!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 4/Nov/2026, 6:24:21 pm (UTC)'!
+!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 15/Dec/2026, 4:42:42 pm (UTC)'!
+adopt: aWebSocket
+
+	webSocket := aWebSocket.
+	state := #connected.
+
+	messageHandler ifNotNil: [
+		webSocket onMessage: messageHandler
+	].
+	closeHandler ifNotNil: [
+		webSocket onClose: closeHandler
+	].
+	errorHandler ifNotNil: [
+		webSocket onError: errorHandler
+	]! !
+
+!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 15/Dec/2026, 4:43:12 pm (UTC)'!
 close
 
-	self isDisconnected ifTrue: [^ self].
+	state == #connecting ifTrue: [
+		process ifNotNil: [
+			process == Processor activeProcess ifFalse: [
+				process terminate
+			]
+		]
+	].
+
 	webSocket ifNotNil: [
-		[ webSocket close ] on: Error do: [:ex | ].
+		[ webSocket close ] on: Error do: [ :ex | ].
 		webSocket := nil
 	].
-	self markAsDisconnected! !
+	state := #disconnected! !
 
-!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 9/Nov/2026, 8:47:07 am (UTC)'!
+!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 15/Dec/2026, 4:43:41 pm (UTC)'!
+connectTo: aHost port: aPort path: aPath
+
+	state == #connecting ifTrue: [ ^ self ].
+	state == #connected ifTrue: [ ^ self ].
+
+	state := #connecting.
+
+	process := [
+		[
+			[
+				self connectToSynchronously: aHost port: aPort path: aPath
+			] on: Error do: [ :ex |
+				self triggerError: ex
+			]
+		] ensure: [
+			process := nil
+		]
+	] newProcess.
+
+	process resume! !
+
+!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 15/Dec/2026, 4:44:03 pm (UTC)'!
+connectToSynchronously: aHost port: aPort path: aPath
+	| rawSocket |
+
+	rawSocket := platform
+		connectWebSocketTo: aHost
+		port: aPort
+		path: aPath.
+
+	self adopt: rawSocket.
+	self triggerConnect! !
+
+!NexWebSocket methodsFor: 'lifecycle' stamp: 'schorsch 15/Dec/2026, 4:44:28 pm (UTC)'!
 run
 
 	webSocket run! !
 
-!NexWebSocket methodsFor: 'initialization' stamp: 'schorsch 4/Nov/2026, 6:23:31 pm (UTC)'!
-adopt: aWebSocket
+!NexWebSocket methodsFor: 'initialization' stamp: 'schorsch 15/Dec/2026, 4:39:54 pm (UTC)'!
+initialize
 
-	webSocket := aWebSocket.
-	self markAsConnected! !
+	super initialize.
+	platform := NexNode defaultPlatform.
+	state := #disconnected! !
 
-!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 4/Nov/2026, 6:31:58 pm (UTC)'!
+!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 15/Dec/2026, 4:44:49 pm (UTC)'!
 onClose: aBlock
 
-	webSocket onClose: aBlock! !
+	closeHandler := aBlock.
+	webSocket ifNotNil: [
+		webSocket onClose: aBlock
+	]! !
 
-!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 9/Nov/2026, 6:06:49 pm (UTC)'!
+!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 15/Dec/2026, 4:45:09 pm (UTC)'!
 onConnect: aBlock
 
-	webSocket onConnect: aBlock! !
+	connectHandler := aBlock! !
 
-!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 4/Nov/2026, 6:32:12 pm (UTC)'!
+!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 15/Dec/2026, 4:45:32 pm (UTC)'!
 onError: aBlock
 
-	webSocket onError: aBlock! !
+	errorHandler := aBlock.
+	webSocket ifNotNil: [
+		webSocket onError: aBlock
+	]! !
 
-!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 4/Nov/2026, 6:31:03 pm (UTC)'!
+!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 15/Dec/2026, 4:45:52 pm (UTC)'!
 onMessage: aBlock
 
-	webSocket onMessage: aBlock! !
+	messageHandler := aBlock.
+	webSocket ifNotNil: [
+		webSocket onMessage: aBlock
+	]! !
+
+!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 15/Dec/2026, 4:46:16 pm (UTC)'!
+triggerConnect
+
+	state := #connected.
+	connectHandler ifNotNil: [
+		connectHandler value
+	]! !
+
+!NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 15/Dec/2026, 4:46:35 pm (UTC)'!
+triggerError: anError
+
+	self close.
+	errorHandler ifNotNil: [
+		errorHandler value: anError
+	]! !
+
+!NexCuisPlatform methodsFor: 'server' stamp: 'schorsch 13/Dec/2026, 5:15:14 pm (UTC)'!
+startServerOn: aPort path: aPath onAccept: aBlock
+	| server |
+
+	server := WebServer new.
+	server addService: aPath action: [ :req |
+		| ws |
+		ws := req asWebSocket.
+		ws timeout: 300.
+		aBlock value: ws
+	].
+
+	[
+		server listenOn: aPort
+	] on: Error do: [ :exception |
+		[ server destroy ] on: Error do: [ :ex | ].
+		exception pass
+	].
+
+	^ server
+	! !
+
+!NexCuisPlatform methodsFor: 'server' stamp: 'schorsch 13/Dec/2026, 5:15:25 pm (UTC)'!
+stopServer: aServer
+
+	aServer ifNil: [ ^ self ].
+	[ aServer destroy ] on: Error do: [ :ex |
+		Transcript
+			show: 'NexCuisPlatform: Fehler beim Stoppen des Servers: ';
+			show: ex description;
+			cr
+	]! !
+
+!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:02:43 pm (UTC)'!
+handshakeRequestFor: aHost port: aPort path: aPath key: aKey
+	| crlf |
+	
+	crlf := String crlfString.
+
+	^ String streamContents: [ :request |
+		request
+			nextPutAll: 'GET ', aPath, ' HTTP/1.1', crlf;
+			nextPutAll: 'Host: ', aHost, ':', aPort printString, crlf;
+			nextPutAll: 'Upgrade: websocket', crlf;
+			nextPutAll: 'Connection: Upgrade', crlf;
+			nextPutAll: 'Sec-WebSocket-Key: ', aKey, crlf;
+			nextPutAll: 'Sec-WebSocket-Version: 13', crlf;
+			nextPutAll: crlf
+	]
+! !
+
+!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:03:18 pm (UTC)'!
+performHandshakeOn: aStream host: aHost port: aPort path: aPath key: aKey
+	| request statusLine headers |
+
+	request := self
+		handshakeRequestFor: aHost
+		port: aPort
+		path: aPath
+		key: aKey.
+
+	aStream nextPutAll: request.
+	aStream flush.
+
+	statusLine := aStream upToAll: String crlfString.
+	headers := WebUtils readHeadersFrom: aStream.
+
+	^ self
+		validateHandshakeStatus: statusLine
+		headers: headers
+		key: aKey
+		! !
+
+!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:03:40 pm (UTC)'!
+validateHandshakeStatus: aStatusLine headers: aHeaders key: aKey
+	| acceptHeader upgradeHeader connectionHeader expectedAccept |
+	
+	(aStatusLine beginsWith: 'HTTP/1.1 101 ')
+		ifFalse: [ ^ false ].
+
+	upgradeHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'upgrade' ]
+		ifNone: [ ^ false ].
+
+	upgradeHeader value asLowercase = 'websocket'
+		ifFalse: [ ^ false ].
+
+	connectionHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'connection' ]
+		ifNone: [ ^ false ].
+
+	(connectionHeader value asLowercase includesSubString: 'upgrade')
+		ifFalse: [ ^ false ].
+		
+	acceptHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'sec-websocket-accept' ]
+		ifNone: [ ^ false ].
+
+	expectedAccept := WebUtils webSocketHash13: aKey.
+
+	^ acceptHeader value = expectedAccept
+	! !
+
+!NexCuisPlatform methodsFor: 'websocket' stamp: 'schorsch 15/Dec/2026, 4:01:34 pm (UTC)'!
+connectWebSocketTo: aHost port: aPort path: aPath
+	| stream key ws |
+
+	stream := SocketStream
+		openConnectionToHostNamed: aHost
+		port: aPort.
+	stream timeout: 300.
+
+	key := NexCSPRNG generateWebSocketKey.
+
+	(self
+		performHandshakeOn: stream
+		host: aHost
+		port: aPort
+		path: aPath
+		key: key)
+			ifFalse: [
+				[ stream close ] on: Error do: [ :ex | ].
+				self error: 'WebSocket RFC 6455 handshake failed'
+			].
+
+	ws := WebSocket13 on: stream.
+	ws masking: true.
+	^ ws
+	! !
+
+!NexCuisPlatform methodsFor: 'json' stamp: 'schorsch 13/Dec/2026, 5:13:36 pm (UTC)'!
+jsonDecode: aString
+
+	^ Json readFrom: aString readStream
+	! !
+
+!NexCuisPlatform methodsFor: 'json' stamp: 'schorsch 13/Dec/2026, 5:14:22 pm (UTC)'!
+jsonEncode: anObject
+
+	^ Json render: anObject
+	! !
+
+!NexCuisPlatform class methodsFor: 'as yet unclassified' stamp: 'schorsch 16/Dec/2026, 5:01:44 pm (UTC)'!
+generateWebSocketKey
+
+	"Erzeugt 16 Zufallsbytes und liefert deren Base64-Repräsentation"
+	^ self randomBytes: 16! !
+
+!NexCuisPlatform class methodsFor: 'as yet unclassified' stamp: 'schorsch 16/Dec/2026, 4:57:26 pm (UTC)'!
+randomBytes: count
+	"Returns a ByteArray of count cryptographically strong pseudo-random bytes."
+
+	| urandom out entropy sha digest |
+
+	count <= 0 ifTrue: [ ^ #[] ].
+
+	"1. POSIX (/dev/urandom)"
+	[
+		urandom := '/dev/urandom' asFileEntry.
+		urandom exists ifTrue: [
+			^ urandom readStreamDo: [ :stream |
+				stream binary.
+				(stream next: count) asByteArray ] ]
+	] on: Error do: [ :ex | "use fallback" ].
+
+	"2. Cross-Platform Standalone Fallback"
+	out := WriteStream on: (ByteArray new: count).
+	sha := SecureHashAlgorithm256 new.
+	[ out position < count ] whileTrue: [
+		entropy := String streamContents: [ :strm |
+			strm
+				nextPutAll: Time millisecondClockValue printString;
+				nextPut: $-;
+				nextPutAll: Time localMicrosecondClock printString;
+				nextPut: $-;
+				nextPutAll: Processor activeProcess identityHash printString;
+				nextPut: $-;
+				nextPutAll: Object new identityHash printString;
+				nextPut: $-;
+				nextPutAll: (Random new next * 16rFFFFFFFF) truncated printString ].
+		digest := sha hashMessage: entropy asUtf8Bytes.
+		1 to: 32 do: [ :i | out nextPut: (digest digitAt: i) ]
+	].
+	^ out contents copyFrom: 1 to: count
+	! !
 
 !NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 9/Nov/2026, 12:28:30 pm (UTC)'!
 echo: anObject

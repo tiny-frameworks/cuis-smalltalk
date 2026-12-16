@@ -1,4 +1,4 @@
-'From Cuis7.9 [latest update: #8340] on 17 November 2026 at 9:17:41 am'!
+'From Cuis7.9 [latest update: #8340] on 16 December 2026 at 6:59:46 pm'!
 'Description '!
 !provides: 'NexP2PTests' '1.0.0'!
 !requires: 'NexP2P' '1.7.1' '1.*.*'!
@@ -6,6 +6,8 @@ SystemOrganization addCategory: #NexP2PTests!
 SystemOrganization addCategory: #'NexP2PTests-Delegates'!
 SystemOrganization addCategory: #'NexP2PTests-Core'!
 SystemOrganization addCategory: #'NexP2PTests-Mock'!
+SystemOrganization addCategory: #'NexP2PTests-Cuis'!
+SystemOrganization addCategory: #'NexP2PTests-Integration'!
 
 
 !classDefinition: #NexCuisWebSocketConnectMock category: #'NexP2PTests-Mock'!
@@ -18,16 +20,6 @@ NexCuisWebSocket subclass: #NexCuisWebSocketConnectMock
 NexCuisWebSocketConnectMock class
 	instanceVariableNames: ''!
 
-!classDefinition: #NexNodeTestSubclass category: #'NexP2PTests-Mock'!
-NexNode subclass: #NexNodeTestSubclass
-	instanceVariableNames: 'serverMock failOnListen'
-	classVariableNames: ''
-	poolDictionaries: ''
-	category: 'NexP2PTests-Mock'!
-!classDefinition: 'NexNodeTestSubclass class' category: #'NexP2PTests-Mock'!
-NexNodeTestSubclass class
-	instanceVariableNames: ''!
-
 !classDefinition: #NexTestEchoDelegate category: #'NexP2PTests-Delegates'!
 NexBaseDelegate subclass: #NexTestEchoDelegate
 	instanceVariableNames: ''
@@ -38,6 +30,16 @@ NexBaseDelegate subclass: #NexTestEchoDelegate
 NexTestEchoDelegate class
 	instanceVariableNames: ''!
 
+!classDefinition: #NexPlatformMock category: #'NexP2PTests-Mock'!
+Object subclass: #NexPlatformMock
+	instanceVariableNames: 'startedPort startedPath acceptBlock stopCalled failOnStart connectError connectStarted connectGate connectedSocket'
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2PTests-Mock'!
+!classDefinition: 'NexPlatformMock class' category: #'NexP2PTests-Mock'!
+NexPlatformMock class
+	instanceVariableNames: ''!
+
 !classDefinition: #NexSocketStreamMock category: #'NexP2PTests-Mock'!
 Object subclass: #NexSocketStreamMock
 	instanceVariableNames: 'writtenData responseData'
@@ -46,16 +48,6 @@ Object subclass: #NexSocketStreamMock
 	category: 'NexP2PTests-Mock'!
 !classDefinition: 'NexSocketStreamMock class' category: #'NexP2PTests-Mock'!
 NexSocketStreamMock class
-	instanceVariableNames: ''!
-
-!classDefinition: #NexWebServerMock category: #'NexP2PTests-Mock'!
-Object subclass: #NexWebServerMock
-	instanceVariableNames: 'servicePath serviceAction listenPort destroyCalled listenError'
-	classVariableNames: ''
-	poolDictionaries: ''
-	category: 'NexP2PTests-Mock'!
-!classDefinition: 'NexWebServerMock class' category: #'NexP2PTests-Mock'!
-NexWebServerMock class
 	instanceVariableNames: ''!
 
 !classDefinition: #NexWebSocketMock category: #'NexP2PTests-Mock'!
@@ -80,7 +72,7 @@ NexDispatcherTest class
 
 !classDefinition: #NexNodeTest category: #'NexP2PTests-Core'!
 TestCase subclass: #NexNodeTest
-	instanceVariableNames: 'node'
+	instanceVariableNames: 'node platformMock'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2PTests-Core'!
@@ -120,12 +112,32 @@ NexSessionTest class
 
 !classDefinition: #NexWebSocketTest category: #'NexP2PTests-Core'!
 TestCase subclass: #NexWebSocketTest
-	instanceVariableNames: 'webSocket'
+	instanceVariableNames: 'webSocket platformMock'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2PTests-Core'!
 !classDefinition: 'NexWebSocketTest class' category: #'NexP2PTests-Core'!
 NexWebSocketTest class
+	instanceVariableNames: ''!
+
+!classDefinition: #NexCuisPlatformTest category: #'NexP2PTests-Cuis'!
+TestCase subclass: #NexCuisPlatformTest
+	instanceVariableNames: 'platform'
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2PTests-Cuis'!
+!classDefinition: 'NexCuisPlatformTest class' category: #'NexP2PTests-Cuis'!
+NexCuisPlatformTest class
+	instanceVariableNames: ''!
+
+!classDefinition: #NexLoopbackTest category: #'NexP2PTests-Integration'!
+TestCase subclass: #NexLoopbackTest
+	instanceVariableNames: 'nodeA nodeB'
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2PTests-Integration'!
+!classDefinition: 'NexLoopbackTest class' category: #'NexP2PTests-Integration'!
+NexLoopbackTest class
 	instanceVariableNames: ''!
 
 
@@ -169,23 +181,111 @@ releaseConnect
 
 	connectGate signal! !
 
-!NexNodeTestSubclass methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:22:01 pm (UTC)'!
-failOnListen: aBoolean
+!NexPlatformMock methodsFor: 'initialization' stamp: 'schorsch 15/Dec/2026, 4:51:24 pm (UTC)'!
+initialize
 
-	failOnListen := aBoolean! !
-
-!NexNodeTestSubclass methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:45:36 pm (UTC)'!
-newServer
-
-	serverMock := NexWebServerMock new.
-	serverMock listenError: (failOnListen = true).
+	super initialize.
 	
-	^ serverMock! !
+	stopCalled := false.
+	failOnStart := false.
+	connectStarted := false.
+	connectGate := Semaphore new
+! !
 
-!NexNodeTestSubclass methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:15:28 pm (UTC)'!
-serverMock
+!NexPlatformMock methodsFor: 'websocket' stamp: 'schorsch 15/Dec/2026, 4:53:13 pm (UTC)'!
+connectWebSocketTo: aHost port: aPort path: aPath
 
-	^ serverMock! !
+	connectStarted := true.
+	connectGate wait.
+
+	connectError ifNotNil: [
+		self error: connectError
+	].
+
+	^ connectedSocket ifNil: [ connectedSocket := NexWebSocketMock new ]! !
+
+!NexPlatformMock methodsFor: 'websocket' stamp: 'schorsch 15/Dec/2026, 4:53:56 pm (UTC)'!
+releaseConnect
+
+	connectGate signal! !
+
+!NexPlatformMock methodsFor: 'server' stamp: 'schorsch 16/Dec/2026, 5:19:06 pm (UTC)'!
+jsonDecode: aString
+
+	^ Json readFrom: aString readStream! !
+
+!NexPlatformMock methodsFor: 'server' stamp: 'schorsch 16/Dec/2026, 5:19:46 pm (UTC)'!
+jsonEncode: anObject
+
+	^ Json render: anObject! !
+
+!NexPlatformMock methodsFor: 'server' stamp: 'schorsch 16/Dec/2026, 8:52:54 am (UTC)'!
+startServerOn: aPort path: aPath onAccept: aBlock
+
+	startedPort := aPort.
+	startedPath := aPath.
+	acceptBlock := aBlock.
+
+	failOnStart ifTrue: [
+		self error: 'Mock listen error'
+	].
+
+	^ #mockServerHandle! !
+
+!NexPlatformMock methodsFor: 'server' stamp: 'schorsch 16/Dec/2026, 8:53:10 am (UTC)'!
+stopServer: aServer
+
+	stopCalled := true! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:51:17 am (UTC)'!
+acceptBlock
+
+	^ acceptBlock! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:51:59 pm (UTC)'!
+connectError: aString
+
+	connectError := aString! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:52:15 pm (UTC)'!
+connectStarted
+
+	^ connectStarted! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 4:52:31 pm (UTC)'!
+connectedSocket
+
+	^ connectedSocket! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 15/Dec/2026, 5:04:31 pm (UTC)'!
+connectedSocket: aSocket
+
+	connectedSocket := aSocket! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:51:32 am (UTC)'!
+destroyCalled
+
+	^ stopCalled! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:51:46 am (UTC)'!
+failOnStart: aBoolean
+
+	failOnStart := aBoolean! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:51:58 am (UTC)'!
+startedPath
+
+	^ startedPath! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:52:13 am (UTC)'!
+startedPort
+
+	^ startedPort! !
+
+!NexPlatformMock methodsFor: 'accessing' stamp: 'schorsch 16/Dec/2026, 8:52:27 am (UTC)'!
+stopCalled
+
+	^ stopCalled! !
 
 !NexSocketStreamMock methodsFor: 'initialization' stamp: 'schorsch 12/Nov/2026, 3:27:26 pm (UTC)'!
 initialize
@@ -219,50 +319,6 @@ responseData: aString
 writtenString
 
 	^ writtenData contents! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:11:00 pm (UTC)'!
-addService: aPath action: aBlock
-
-	servicePath := aPath.
-	serviceAction := aBlock! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:11:26 pm (UTC)'!
-destroy
-
-	destroyCalled := true! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:12:15 pm (UTC)'!
-destroyCalled
-
-	^ destroyCalled = true! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:19:58 pm (UTC)'!
-listenError: aBoolean
-
-	listenError := aBoolean! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:20:13 pm (UTC)'!
-listenOn: aPort
-
-	listenPort := aPort.
-	listenError ifTrue: [
-		self error: 'Mock listen error'
-	]! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:12:04 pm (UTC)'!
-listenPort
-
-	^ listenPort! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:11:51 pm (UTC)'!
-serviceAction
-
-	^ serviceAction! !
-
-!NexWebServerMock methodsFor: 'as yet unclassified' stamp: 'schorsch 9/Nov/2026, 1:11:38 pm (UTC)'!
-servicePath
-
-	^ servicePath! !
 
 !NexWebSocketMock methodsFor: 'events-triggering' stamp: 'schorsch 9/Nov/2026, 12:54:27 pm (UTC)'!
 onClose: aBlock
@@ -438,12 +494,14 @@ setUp
 	dispatcher := NexDispatcher new.
 	dispatcher delegate: delegate! !
 
-!NexNodeTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 9/Nov/2026, 1:00:52 pm (UTC)'!
+!NexNodeTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 15/Dec/2026, 3:53:49 pm (UTC)'!
 setUp
 	
 	super setUp.
 	
-	node := NexNode new! !
+	platformMock := NexPlatformMock new.
+	node := NexNode new.
+	node platform: platformMock! !
 
 !NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:02:38 pm (UTC)'!
 testAddMultiplePeers
@@ -525,20 +583,16 @@ testSetDelegate
 	self assert: node delegate == newDelegate.
 	self assert: node dispatcher delegate == newDelegate! !
 
-!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:16:00 pm (UTC)'!
+!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 15/Dec/2026, 3:54:15 pm (UTC)'!
 testStart
-	| testNode mock |
-	
-	testNode := NexNodeTestSubclass new.
 
-	testNode start.
-	mock := testNode serverMock.
+	node start.
 
-	self assert: testNode isRunning.
-	self assert: testNode server == mock.
-	self assert: mock servicePath = '/p2p'.
-	self assert: mock listenPort = NexNode defaultPort.
-	self deny: mock destroyCalled! !
+	self assert: node isRunning.
+	self assert: node server == #mockServerHandle.
+	self assert: platformMock startedPath = '/p2p'.
+	self assert: platformMock startedPort = NexNode defaultPort.
+	self deny: platformMock destroyCalled! !
 
 !NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:09:22 pm (UTC)'!
 testStartWhenAlreadyRunning
@@ -548,63 +602,51 @@ testStartWhenAlreadyRunning
 
 	self assert: node isRunning.! !
 
-!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:46:12 pm (UTC)'!
+!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 15/Dec/2026, 3:54:46 pm (UTC)'!
 testStartWhenListenFails
-	| testNode mock errorOccurred |
+	| errorOccurred |
 
-	testNode := NexNodeTestSubclass new.
-	testNode failOnListen: true.
+	platformMock failOnStart: true.
 	errorOccurred := false.
 
 	[
-		testNode start
+		node start
 	] on: Error do: [ :exception |
-		errorOccurred := true.
-		"self assert: exception messageText = 'Mock listen error'"
-		Transcript show: exception messageText printString; cr
+		errorOccurred := true
 	].
 
-	mock := testNode serverMock.
-
 	self assert: errorOccurred.
-	self assert: mock destroyCalled.
-	self assert: testNode server isNil.
-	self assert: testNode isStopped.
-	! !
+	self assert: node server isNil.
+	self assert: node isStopped! !
 
-!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:17:49 pm (UTC)'!
+!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 15/Dec/2026, 3:55:07 pm (UTC)'!
 testStop
-	| testNode mock |
-	
-	testNode := NexNodeTestSubclass new.
-	testNode start.
-	mock := testNode serverMock.
 
-	testNode stop.
+	node start.
+	node stop.
 
-	self assert: mock destroyCalled.
-	self assert: testNode server isNil.
-	self assert: testNode isStopped.! !
+	self assert: platformMock destroyCalled.
+	self assert: node server isNil.
+	self assert: node isStopped! !
 
-!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:48:53 pm (UTC)'!
+!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 15/Dec/2026, 3:55:32 pm (UTC)'!
 testStopDisconnectsPeerSessions
-	| testNode peer session |
-	
-	testNode := NexNodeTestSubclass new.
-	testNode start.
+	| peer session |
+
+	node start.
 
 	peer := NexPeer new.
 	session := NexSession new.
 	session peer: peer.
 	session state: #connected.
 	peer session: session.
-	testNode addPeer: peer.
+	node addPeer: peer.
 
-	testNode stop.
+	node stop.
 
 	self assert: session isDisconnected.
 	self assert: peer session isNil.
-	self assert: testNode isStopped.! !
+	self assert: node isStopped! !
 
 !NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:09:55 pm (UTC)'!
 testStopWhenAlreadyStopped
@@ -615,20 +657,78 @@ testStopWhenAlreadyStopped
 	self deny: node isRunning.
 	self assert: node server isNil! !
 
-!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 1:49:30 pm (UTC)'!
+!NexNodeTest methodsFor: 'testing' stamp: 'schorsch 15/Dec/2026, 3:55:57 pm (UTC)'!
 testStopWithPeerWithoutSession
-	| testNode peer |
-	
-	testNode := NexNodeTestSubclass new.
-	testNode start.
+	| peer |
+
+	node start.
 
 	peer := NexPeer new.
-	testNode addPeer: peer.
+	node addPeer: peer.
 
-	testNode stop.
+	node stop.
 
-	self assert: testNode isStopped.
-	self assert: testNode peers size = 1.! !
+	self assert: node isStopped.
+	self assert: node peers size = 1! !
+
+!NexNodeTest methodsFor: 'testing - connection' stamp: 'schorsch 16/Dec/2026, 5:16:54 pm (UTC)'!
+testConnectToHostPort
+	| socketMock connectedPeer callbackPeer |
+
+	socketMock := NexWebSocketMock new.
+	platformMock connectedSocket: socketMock.
+	callbackPeer := nil.
+
+	connectedPeer := node
+		connectToHost: '127.0.0.1'
+		port: 40400
+		onConnect: [ :p | callbackPeer := p ].
+
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait.
+
+	self assert: connectedPeer id = 1.
+	self assert: connectedPeer address = '127.0.0.1'.
+	self assert: connectedPeer port = 40400.
+	self assert: connectedPeer isConnected.
+	self assert: callbackPeer == connectedPeer.
+	self assert: (node peerAt: 1) == connectedPeer.
+	self assert: socketMock runCalled! !
+
+!NexNodeTest methodsFor: 'testing - connection' stamp: 'schorsch 16/Dec/2026, 5:17:11 pm (UTC)'!
+testConnectedPeerDispatchesIncomingRequests
+	| socketMock peer requestJson |
+
+	socketMock := NexWebSocketMock new.
+	platformMock connectedSocket: socketMock.
+
+	peer := node connectToHost: '127.0.0.1' port: 40400.
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait.
+
+	requestJson := '{"jsonrpc": "2.0", "method": "system.ping", "id": 7}'.
+	socketMock messageHandler value: requestJson.
+
+	self assert: socketMock sentMessage notNil.
+	self assert: (socketMock sentMessage includesSubString: '"id": 7').
+	self assert: (socketMock sentMessage includesSubString: '"result"')! !
+
+!NexNodeTest methodsFor: 'testing - connection' stamp: 'schorsch 16/Dec/2026, 5:17:28 pm (UTC)'!
+testDisconnectRemovesPeer
+	| socketMock peer |
+
+	socketMock := NexWebSocketMock new.
+	platformMock connectedSocket: socketMock.
+
+	peer := node connectToHost: '127.0.0.1' port: 40400.
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait.
+
+	self assert: (node peerAt: peer id) == peer.
+
+	socketMock closeHandler value.
+
+	self assert: (node peerAt: peer id) isNil! !
 
 !NexPeerTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:31:30 pm (UTC)'!
 testAccessors
@@ -706,6 +806,49 @@ testEncodeDecode
 	self assert: (decoded at: 'params') = 'Hallo NexP2P'.
 	self assert: (decoded at: 'id') = 42! !
 
+!NexSessionTest methodsFor: 'testing - rpc' stamp: 'schorsch 16/Dec/2026, 5:30:51 pm (UTC)'!
+testDisconnectResolvesPendingRequestsWithError
+	| socketMock receivedResponse |
+
+	socketMock := NexWebSocketMock new.
+	session adoptWebSocket: socketMock.
+	receivedResponse := nil.
+
+	session
+		sendRequest: 'system.ping'
+		params: nil
+		onResponse: [ :msg | receivedResponse := msg ].
+
+	session disconnect.
+
+	self assert: receivedResponse notNil.
+	self assert: (receivedResponse includesKey: 'error')! !
+
+!NexSessionTest methodsFor: 'testing - rpc' stamp: 'schorsch 16/Dec/2026, 5:30:26 pm (UTC)'!
+testSendRequestMatchesResponseById
+	| socketMock receivedResponse requestId |
+
+	socketMock := NexWebSocketMock new.
+	session adoptWebSocket: socketMock.
+	receivedResponse := nil.
+
+	requestId := session
+		sendRequest: 'system.ping'
+		params: nil
+		onResponse: [ :msg | receivedResponse := msg ].
+
+	self assert: requestId = 1.
+	self assert: (socketMock sentMessage includesSubString: '"method": "system.ping"').
+
+	session handleIncomingResponse: (Dictionary new
+		at: 'jsonrpc' put: '2.0';
+		at: 'result' put: 'pong';
+		at: 'id' put: 1;
+		yourself).
+
+	self assert: receivedResponse notNil.
+	self assert: (receivedResponse at: 'result') = 'pong'! !
+
 !NexSessionTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:41:29 pm (UTC)'!
 testAdoptWebSocket
 	| webSocket |
@@ -718,6 +861,37 @@ testAdoptWebSocket
 	self assert: session isConnected.
 	self assert: peer session == session.
 	self assert: session webSocket notNil! !
+
+!NexSessionTest methodsFor: 'testing' stamp: 'schorsch 16/Dec/2026, 8:22:38 am (UTC)'!
+testConnect
+	| platformMock socketMock connected |
+
+	platformMock := NexPlatformMock new.
+	socketMock := NexWebSocketMock new.
+	platformMock connectedSocket: socketMock.
+	connected := false.
+
+	peer address: '127.0.0.1'.
+	peer port: 40400.
+	session platform: platformMock.
+	session peer: peer.
+	session onConnect: [ connected := true ].
+
+	session connect.
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait.
+
+	self assert: connected.
+	self assert: session isConnected.
+	self assert: peer session == session.
+	self assert: socketMock runCalled! !
+
+!NexSessionTest methodsFor: 'testing' stamp: 'schorsch 16/Dec/2026, 5:11:16 pm (UTC)'!
+testConnectWithoutPeerRaisesError
+
+	self should: [
+		session connect
+	] raise: Error! !
 
 !NexSessionTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:35:35 pm (UTC)'!
 testDisconnect
@@ -742,6 +916,27 @@ testDisconnectAfterAdopt
 	self assert: peer session isNil.
 	self assert: session webSocket isNil! !
 
+!NexSessionTest methodsFor: 'testing' stamp: 'schorsch 16/Dec/2026, 8:22:57 am (UTC)'!
+testHandlersRegisteredBeforeConnectAreForwarded
+	| platformMock socketMock msgHandler |
+
+	platformMock := NexPlatformMock new.
+	socketMock := NexWebSocketMock new.
+	platformMock connectedSocket: socketMock.
+	msgHandler := [ :msg | msg ].
+
+	peer address: '127.0.0.1'.
+	peer port: 40400.
+	session platform: platformMock.
+	session peer: peer.
+	session onMessage: msgHandler.
+
+	session connect.
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait.
+
+	self assert: socketMock messageHandler == msgHandler! !
+
 !NexSessionTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:35:21 pm (UTC)'!
 testInitialState
 
@@ -763,12 +958,96 @@ setUp
 	session := NexSession new.
 	peer := NexPeer new! !
 
-!NexWebSocketTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 9/Nov/2026, 12:45:18 pm (UTC)'!
+!NexWebSocketTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 16/Dec/2026, 7:48:01 am (UTC)'!
 setUp
 
 	super setUp.
 	
-	webSocket := NexWebSocket new! !
+	platformMock := NexPlatformMock new.
+	webSocket := NexWebSocket new.
+	webSocket platform: platformMock! !
+
+!NexWebSocketTest methodsFor: 'testing - connect' stamp: 'schorsch 16/Dec/2026, 7:56:47 am (UTC)'!
+testCloseDuringConnect
+	| connectProcess |
+
+	webSocket connectTo: 'localhost' port: 40400 path: '/p2p'.
+
+	[ platformMock connectStarted ] whileFalse: [
+		(Delay forMilliseconds: 10) wait
+	].
+
+	connectProcess := webSocket process.
+	webSocket close.
+
+	self assert: connectProcess isTerminated.
+	self assert: webSocket isDisconnected.
+	self assert: webSocket process isNil! !
+
+!NexWebSocketTest methodsFor: 'testing - connect' stamp: 'schorsch 16/Dec/2026, 7:57:02 am (UTC)'!
+testConnectIsAsynchronous
+
+	webSocket connectTo: 'localhost' port: 40400 path: '/p2p'.
+	platformMock releaseConnect.
+
+	(Delay forMilliseconds: 50) wait.
+
+	self assert: webSocket isConnected.
+	self assert: webSocket webSocket == platformMock connectedSocket.
+	self assert: webSocket process isNil! !
+
+!NexWebSocketTest methodsFor: 'testing - connect' stamp: 'schorsch 16/Dec/2026, 7:57:19 am (UTC)'!
+testConnectTriggersOnConnect
+	| connected |
+
+	connected := false.
+	webSocket onConnect: [ connected := true ].
+
+	webSocket connectTo: 'localhost' port: 40400 path: '/p2p'.
+	platformMock releaseConnect.
+
+	(Delay forMilliseconds: 50) wait.
+
+	self assert: connected! !
+
+!NexWebSocketTest methodsFor: 'testing - connect' stamp: 'schorsch 16/Dec/2026, 7:57:36 am (UTC)'!
+testConnectTriggersOnError
+	| receivedError |
+
+	receivedError := nil.
+	platformMock connectError: 'Verbindung fehlgeschlagen'.
+	webSocket onError: [ :anError | receivedError := anError ].
+
+	webSocket connectTo: 'localhost' port: 40400 path: '/p2p'.
+	platformMock releaseConnect.
+
+	(Delay forMilliseconds: 50) wait.
+
+	self assert: receivedError notNil.
+	self assert: webSocket isDisconnected.
+	self assert: webSocket process isNil! !
+
+!NexWebSocketTest methodsFor: 'testing - connect' stamp: 'schorsch 16/Dec/2026, 7:57:53 am (UTC)'!
+testDoesNotStartSecondConnect
+	| firstProcess |
+
+	webSocket connectTo: 'localhost' port: 40400 path: '/p2p'.
+	firstProcess := webSocket process.
+
+	webSocket connectTo: 'localhost' port: 40400 path: '/p2p'.
+	self assert: webSocket process == firstProcess.
+
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait! !
+
+!NexWebSocketTest methodsFor: 'testing - connect' stamp: 'schorsch 16/Dec/2026, 7:58:08 am (UTC)'!
+testStateWhileConnecting
+
+	webSocket connectTo: 'localhost' port: 40400 path: '/p2p'.
+	self assert: webSocket state = #connecting.
+
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait! !
 
 !NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 11/Nov/2026, 4:08:24 pm (UTC)'!
 testCuisWebSocketForwardsOnClose
@@ -855,53 +1134,89 @@ testCuisWebSocketOnMessage
 
 	self assert: transport messageHandler == handler! !
 
-!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 9/Nov/2026, 12:58:11 pm (UTC)'!
-testOnClose
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:53:23 am (UTC)'!
+testForwardsOnClose
 	| mock handler |
-	
-	mock := NexWebSocketMock new.
-	handler := [:socket | socket].
-	webSocket adopt: mock.
 
+	mock := NexWebSocketMock new.
+	handler := [ ].
+
+	webSocket adopt: mock.
 	webSocket onClose: handler.
 
 	self assert: mock closeHandler == handler! !
 
-!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 9/Nov/2026, 6:08:57 pm (UTC)'!
-testOnConnect
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:53:54 am (UTC)'!
+testForwardsOnError
 	| mock handler |
-	
+
 	mock := NexWebSocketMock new.
-	webSocket adopt: mock.
 	handler := [ ].
 
-	webSocket onConnect: handler.
-
-	self assert: mock connectHandler == handler! !
-
-!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 9/Nov/2026, 12:58:25 pm (UTC)'!
-testOnError
-	| mock handler |
-	
-	mock := NexWebSocketMock new.
-	handler := [:error | error].
 	webSocket adopt: mock.
-
 	webSocket onError: handler.
 
 	self assert: mock errorHandler == handler! !
 
-!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 9/Nov/2026, 12:57:57 pm (UTC)'!
-testOnMessage
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:54:10 am (UTC)'!
+testForwardsOnMessage
 	| mock handler |
-	
-	mock := NexWebSocketMock new.
-	handler := [:message | message].
-	webSocket adopt: mock.
 
+	mock := NexWebSocketMock new.
+	handler := [ ].
+
+	webSocket adopt: mock.
 	webSocket onMessage: handler.
 
 	self assert: mock messageHandler == handler! !
+
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:54:28 am (UTC)'!
+testForwardsOnMessageBeforeAdopt
+	| mock handler |
+
+	mock := NexWebSocketMock new.
+	handler := [ ].
+
+	webSocket onMessage: handler.
+	webSocket adopt: mock.
+
+	self assert: mock messageHandler == handler! !
+
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:54:49 am (UTC)'!
+testOnClose
+	| handler |
+
+	handler := [ ].
+	webSocket onClose: handler.
+
+	self assert: webSocket closeHandler == handler! !
+
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:55:08 am (UTC)'!
+testOnConnect
+	| handler |
+
+	handler := [ ].
+	webSocket onConnect: handler.
+
+	self assert: webSocket connectHandler == handler! !
+
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:55:41 am (UTC)'!
+testOnError
+	| handler |
+
+	handler := [ ].
+	webSocket onError: handler.
+
+	self assert: webSocket errorHandler == handler! !
+
+!NexWebSocketTest methodsFor: 'testing - events' stamp: 'schorsch 16/Dec/2026, 7:55:59 am (UTC)'!
+testOnMessage
+	| handler |
+
+	handler := [ ].
+	webSocket onMessage: handler.
+
+	self assert: webSocket messageHandler == handler! !
 
 !NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 12/Nov/2026, 4:20:37 pm (UTC)'!
 testCuisWebSocketCloseDuringConnect
@@ -922,66 +1237,6 @@ testCuisWebSocketCloseDuringConnect
 	transport close.
 
 	self assert: connectProcess isTerminated.
-	self assert: transport state = #disconnected.
-	self assert: transport process isNil
-	! !
-
-!NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 17/Nov/2026, 8:16:07 am (UTC)'!
-testCuisWebSocketConnectIsAsynchronous
-	| transport |
-
-	transport := NexCuisWebSocketConnectMock new.
-	transport
-		connectTo: 'localhost'
-		port: 40400
-		path: '/p2p'.
-
-	(Delay forMilliseconds: 100) wait.
-
-	"self assert: transport connectCalled."
-	self assert: transport state = #connected.
-	self assert: transport process isNil! !
-
-!NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 12/Nov/2026, 3:55:33 pm (UTC)'!
-testCuisWebSocketConnectTriggersOnConnect
-	| transport connected |
-
-	transport := NexCuisWebSocketConnectMock new.
-	connected := false.
-
-	transport onConnect: [
-		connected := true
-	].
-
-	transport
-		connectTo: 'localhost'
-		port: 40400
-		path: '/p2p'.
-
-	(Delay forMilliseconds: 100) wait.
-
-	self assert: connected! !
-
-!NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 12/Nov/2026, 4:37:06 pm (UTC)'!
-testCuisWebSocketConnectTriggersOnError
-	| transport receivedError |
-
-	transport := NexCuisWebSocketConnectMock new.
-	receivedError := nil.
-	transport connectError: 'Verbindung fehlgeschlagen'.
-
-	transport onError: [ :anError |
-		receivedError := anError
-	].
-
-	transport
-		connectTo: 'localhost'
-		port: 40400
-		path: '/p2p'.
-
-	(Delay forMilliseconds: 100) wait.
-
-	self assert: receivedError notNil.
 	self assert: transport state = #disconnected.
 	self assert: transport process isNil
 	! !
@@ -1081,22 +1336,6 @@ testCuisWebSocketPerformHandshakeRejectsInvalidAccept
 
 	self deny: result! !
 
-!NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 12/Nov/2026, 4:02:02 pm (UTC)'!
-testCuisWebSocketReturnsToDisconnectedAfterConnectError
-	| transport |
-
-	transport := NexCuisWebSocketConnectMock new.
-	transport connectError: 'Verbindung fehlgeschlagen'.
-
-	transport
-		connectTo: 'localhost'
-		port: 40400
-		path: '/p2p'.
-
-	(Delay forMilliseconds: 100) wait.
-
-	self assert: transport state = #disconnected! !
-
 !NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 12/Nov/2026, 4:01:20 pm (UTC)'!
 testCuisWebSocketStateWhileConnecting
 	| transport |
@@ -1112,21 +1351,35 @@ testCuisWebSocketStateWhileConnecting
 
 	(Delay forMilliseconds: 100) wait! !
 
-!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 9/Nov/2026, 12:45:59 pm (UTC)'!
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:50:02 am (UTC)'!
 testAdopt
-	| transport |
+	| mock |
 	
-	transport := NexWebSocket new.
-
-	webSocket adopt: transport.
+	mock := NexWebSocketMock new.
+	webSocket adopt: mock.
 
 	self assert: webSocket isConnected.
-	self assert: webSocket webSocket == transport! !
+	self assert: webSocket webSocket == mock! !
 
-!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 9/Nov/2026, 12:46:13 pm (UTC)'!
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:50:27 am (UTC)'!
+testAdoptDoesNotTriggerOnConnect
+	| mock called |
+
+	mock := NexWebSocketMock new.
+	called := false.
+
+	webSocket onConnect: [ called := true ].
+	webSocket adopt: mock.
+
+	self deny: called! !
+
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:50:47 am (UTC)'!
 testClose
+	| mock |
 
-	webSocket adopt: NexWebSocket new.
+	mock := NexWebSocketMock new.
+	webSocket adopt: mock.
+
 	webSocket close.
 
 	self assert: webSocket isDisconnected.
@@ -1260,6 +1513,68 @@ testCuisWebSocketTriggersOnConnectWithoutHandler
 		transport triggerConnect
 	] raise: Error! !
 
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:51:09 am (UTC)'!
+testIsConnectedBeforeOnConnect
+	| connectedInHandler |
+
+	connectedInHandler := false.
+
+	webSocket onConnect: [
+		connectedInHandler := webSocket isConnected
+	].
+	webSocket triggerConnect.
+
+	self assert: connectedInHandler! !
+
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:51:30 am (UTC)'!
+testTriggersError
+	| receivedError testError |
+
+	testError := Error new.
+	receivedError := nil.
+
+	webSocket onError: [ :anError |
+		receivedError := anError
+	].
+	webSocket triggerError: testError.
+
+	self assert: receivedError == testError.
+	self assert: webSocket isDisconnected! !
+
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:52:03 am (UTC)'!
+testTriggersErrorWithoutHandler
+	| testError |
+
+	testError := Error new.
+
+	self shouldnt: [
+		webSocket triggerError: testError
+	] raise: Error.
+
+	self assert: webSocket isDisconnected! !
+
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:52:20 am (UTC)'!
+testTriggersOnConnect
+	| called |
+
+	called := false.
+
+	webSocket onConnect: [ called := true ].
+	webSocket triggerConnect.
+
+	self assert: called! !
+
+!NexWebSocketTest methodsFor: 'testing - lifecycle' stamp: 'schorsch 16/Dec/2026, 7:52:55 am (UTC)'!
+testTriggersOnConnectOnce
+	| count |
+
+	count := 0.
+
+	webSocket onConnect: [ count := count + 1 ].
+	webSocket triggerConnect.
+
+	self assert: count = 1! !
+
 !NexWebSocketTest methodsFor: 'testing' stamp: 'schorsch 11/Nov/2026, 3:47:57 pm (UTC)'!
 testCuisWebSocketInitialState
 	| transport |
@@ -1283,16 +1598,19 @@ testCuisWebSocketSend
 
 	self assert: mock sentMessage = 'Hallo NexP2P'.! !
 
-!NexWebSocketTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:45:44 pm (UTC)'!
+!NexWebSocketTest methodsFor: 'testing' stamp: 'schorsch 16/Dec/2026, 7:48:29 am (UTC)'!
 testInitialState
 
+	self assert: webSocket isDisconnected.
 	self deny: webSocket isConnected.
-	self deny: webSocket isDisconnected! !
+	self assert: webSocket state = #disconnected.
+	self assert: webSocket webSocket isNil.
+	self assert: webSocket process isNil! !
 
-!NexWebSocketTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:57:08 pm (UTC)'!
+!NexWebSocketTest methodsFor: 'testing' stamp: 'schorsch 16/Dec/2026, 7:48:56 am (UTC)'!
 testRun
 	| mock |
-	
+
 	mock := NexWebSocketMock new.
 	webSocket adopt: mock.
 
@@ -1383,13 +1701,223 @@ testCuisWebSocketValidHandshake
 		headers: headers
 		key: 'dGhlIHNhbXBsZSBub25jZQ==')! !
 
-!NexWebSocketTest methodsFor: 'testing - sending' stamp: 'schorsch 9/Nov/2026, 12:56:57 pm (UTC)'!
+!NexWebSocketTest methodsFor: 'testing - sending' stamp: 'schorsch 16/Dec/2026, 7:49:24 am (UTC)'!
 testSend
 	| mock |
-	
+
 	mock := NexWebSocketMock new.
 	webSocket adopt: mock.
 
-	webSocket send: 'Hallo'.
+	webSocket send: 'Hallo NexP2P'.
 
-	self assert: mock sentMessage = 'Hallo'! !
+	self assert: mock sentMessage = 'Hallo NexP2P'! !
+
+!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 16/Dec/2026, 8:09:51 am (UTC)'!
+testHandshakeRequestUsesGeneratedKey
+	| key request |
+
+	key := NexCSPRNG generateWebSocketKey.
+
+	request := platform
+		handshakeRequestFor: 'localhost'
+		port: 40400
+		path: '/p2p'
+		key: key.
+
+	self assert: (request includesSubString: 'Sec-WebSocket-Key: ', key).
+	self assert: key size = 24! !
+
+!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 16/Dec/2026, 8:10:33 am (UTC)'!
+testPerformHandshake
+	| stream key response result |
+
+	stream := NexSocketStreamMock new.
+	key := 'dGhlIHNhbXBsZSBub25jZQ=='.
+
+	response := String streamContents: [ :s |
+		s nextPutAll: 'HTTP/1.1 101 Switching Protocols', String crlfString.
+		s nextPutAll: 'Upgrade: websocket', String crlfString.
+		s nextPutAll: 'Connection: Upgrade', String crlfString.
+		s nextPutAll: 'Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=', String crlfString.
+		s nextPutAll: String crlfString
+	].
+	stream responseData: response.
+
+	result := platform
+		performHandshakeOn: stream
+		host: 'localhost'
+		port: 40400
+		path: '/p2p'
+		key: key.
+
+	self assert: result.
+	self assert: (stream writtenString includesSubString: 'GET /p2p HTTP/1.1')
+	! !
+
+!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 16/Dec/2026, 8:11:18 am (UTC)'!
+testPerformHandshakeRejectsInvalidAccept
+	| stream key response result |
+
+	stream := NexSocketStreamMock new.
+	key := 'dGhlIHNhbXBsZSBub25jZQ=='.
+
+	response := String streamContents: [ :s |
+		s nextPutAll: 'HTTP/1.1 101 Switching Protocols', String crlfString.
+		s nextPutAll: 'Upgrade: websocket', String crlfString.
+		s nextPutAll: 'Connection: Upgrade', String crlfString.
+		s nextPutAll: 'Sec-WebSocket-Accept: invalid-value', String crlfString.
+		s nextPutAll: String crlfString
+	].
+	stream responseData: response.
+
+	result := platform
+		performHandshakeOn: stream
+		host: 'localhost'
+		port: 40400
+		path: '/p2p'
+		key: key.
+
+	self deny: result! !
+
+!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 16/Dec/2026, 8:11:35 am (UTC)'!
+testRejectsInvalidConnection
+	| headers |
+
+	headers := {
+		'Upgrade' -> 'websocket'.
+		'Connection' -> 'keep-alive'.
+		'Sec-WebSocket-Accept' -> 's3pPLMBiTxaQ9kYGzzhZRbK+xOo='
+	}.
+
+	self deny: (platform
+		validateHandshakeStatus: 'HTTP/1.1 101 Switching Protocols'
+		headers: headers
+		key: 'dGhlIHNhbXBsZSBub25jZQ==')! !
+
+!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 16/Dec/2026, 8:11:52 am (UTC)'!
+testRejectsInvalidUpgrade
+	| headers |
+
+	headers := {
+		'Upgrade' -> 'h2c'.
+		'Sec-WebSocket-Accept' -> 's3pPLMBiTxaQ9kYGzzhZRbK+xOo='
+	}.
+
+	self deny: (platform
+		validateHandshakeStatus: 'HTTP/1.1 101 Switching Protocols'
+		headers: headers
+		key: 'dGhlIHNhbXBsZSBub25jZQ==')! !
+
+!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 16/Dec/2026, 8:12:08 am (UTC)'!
+testValidHandshake
+	| headers |
+
+	headers := {
+		'Upgrade' -> 'websocket'.
+		'Connection' -> 'Upgrade'.
+		'Sec-WebSocket-Accept' -> 's3pPLMBiTxaQ9kYGzzhZRbK+xOo='
+	}.
+
+	self assert: (platform
+		validateHandshakeStatus: 'HTTP/1.1 101 Switching Protocols'
+		headers: headers
+		key: 'dGhlIHNhbXBsZSBub25jZQ==')! !
+
+!NexCuisPlatformTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 16/Dec/2026, 8:02:06 am (UTC)'!
+setUp
+
+	super setUp.
+	platform := NexCuisPlatform new! !
+
+!NexLoopbackTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 16/Dec/2026, 5:43:38 pm (UTC)'!
+setUp
+
+	super setUp.
+
+	nodeA := NexNode new.
+	nodeB := NexNode new.
+
+	nodeA startOnPort: 40411.
+	nodeB startOnPort: 40412! !
+
+!NexLoopbackTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 16/Dec/2026, 5:44:20 pm (UTC)'!
+tearDown
+
+	[
+		nodeA ifNotNil: [ nodeA stop ].
+		nodeB ifNotNil: [ nodeB stop ]
+	] ensure: [
+		super tearDown
+	]! !
+
+!NexLoopbackTest methodsFor: 'testing' stamp: 'schorsch 16/Dec/2026, 5:44:57 pm (UTC)'!
+testBidirectionalPingAndEcho
+	| connectedSem peerAtoB pingResult echoParams echoResult peerBtoA reverseEchoResult |
+
+	connectedSem := Semaphore new.
+
+	peerAtoB := nodeA
+		connectToHost: '127.0.0.1'
+		port: 40412
+		onConnect: [ :peer | connectedSem signal ].
+
+	self deny: (connectedSem waitTimeoutMSecs: 2000).
+	self assert: peerAtoB isConnected.
+
+	"1. Node A ruft system.ping auf Node B auf"
+	pingResult := nodeA
+		sendRequest: 'system.ping'
+		params: nil
+		toPeer: peerAtoB id
+		timeoutMilliseconds: 2000.
+
+	self assert: pingResult notNil.
+	self assert: pingResult isString.
+
+	"2. Node A ruft system.echo auf Node B auf"
+	echoParams := Dictionary new
+		at: 'greeting' put: 'Servus von Node A';
+		at: 'count' put: 42;
+		yourself.
+
+	echoResult := nodeA
+		sendRequest: 'system.echo'
+		params: echoParams
+		toPeer: peerAtoB id
+		timeoutMilliseconds: 2000.
+
+	self assert: echoResult = echoParams.
+
+	"3. Symmetrie-Check: Node B ruft ueber dieselbe Verbindung system.echo auf Node A auf"
+	peerBtoA := nodeB peerAt: 1.
+	self assert: peerBtoA notNil.
+	self assert: peerBtoA isConnected.
+
+	reverseEchoResult := nodeB
+		sendRequest: 'system.echo'
+		params: 'Antwort von Node B'
+		toPeer: peerBtoA id
+		timeoutMilliseconds: 2000.
+
+	self assert: reverseEchoResult = 'Antwort von Node B'! !
+
+!NexLoopbackTest methodsFor: 'testing' stamp: 'schorsch 16/Dec/2026, 5:45:22 pm (UTC)'!
+testUnknownMethodRaisesErrorOverLoopback
+	| connectedSem peerAtoB |
+
+	connectedSem := Semaphore new.
+
+	peerAtoB := nodeA
+		connectToHost: '127.0.0.1'
+		port: 40412
+		onConnect: [ :peer | connectedSem signal ].
+
+	self deny: (connectedSem waitTimeoutMSecs: 2000).
+
+	self should: [
+		nodeA
+			sendRequest: 'system.doesNotExist'
+			params: nil
+			toPeer: peerAtoB id
+			timeoutMilliseconds: 2000
+	] raise: Error! !
