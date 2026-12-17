@@ -1,4 +1,4 @@
-'From Cuis7.9 [latest update: #8340] on 16 December 2026 at 6:59:46 pm'!
+'From Cuis7.9 [latest update: #8340] on 17 December 2026 at 10:18:46 am'!
 'Description '!
 !provides: 'NexP2PTests' '1.0.0'!
 !requires: 'NexP2P' '1.7.1' '1.*.*'!
@@ -432,6 +432,20 @@ sentMessage: anObject
 
 	sentMessage := anObject! !
 
+!NexDispatcherTest methodsFor: 'testing' stamp: 'schorsch 17/Dec/2026, 8:04:18 am (UTC)'!
+testNotificationReturnsNil
+	| request response |
+
+	request := Dictionary new
+		at: 'jsonrpc' put: '2.0';
+		at: 'method' put: 'system.ping';
+		yourself.
+
+	response := dispatcher dispatchRequest: request.
+
+	self assert: response isNil
+! !
+
 !NexDispatcherTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:27:31 pm (UTC)'!
 testSystemEcho
 	| request response params |
@@ -484,6 +498,19 @@ testUnknownMethod
 	self assert: (error at: 'code') = -32601.
 	self assert: (error at: 'message') = 'Method not found'.
 	self assert: (response at: 'id') = 3! !
+
+!NexDispatcherTest methodsFor: 'testing' stamp: 'schorsch 17/Dec/2026, 8:04:37 am (UTC)'!
+testUnknownNotificationReturnsNil
+	| request response |
+
+	request := Dictionary new
+		at: 'jsonrpc' put: '2.0';
+		at: 'method' put: 'system.unknown';
+		yourself.
+
+	response := dispatcher dispatchRequest: request.
+
+	self assert: response isNil! !
 
 !NexDispatcherTest methodsFor: 'setUp/tearDown' stamp: 'schorsch 9/Nov/2026, 12:26:42 pm (UTC)'!
 setUp
@@ -1263,12 +1290,12 @@ testCuisWebSocketDoesNotStartSecondConnect
 
 	(Delay forMilliseconds: 400) wait! !
 
-!NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 12/Nov/2026, 3:37:17 pm (UTC)'!
+!NexWebSocketTest methodsFor: 'webSocket13' stamp: 'schorsch 17/Dec/2026, 9:18:05 am (UTC)'!
 testCuisWebSocketHandshakeRequestUsesGeneratedKey
 	| transport key request |
 
 	transport := NexCuisWebSocket new.
-	key := NexCSPRNG generateWebSocketKey.
+	key := NexCuisPlatform generateWebSocketKey.
 
 	request := transport
 		handshakeRequestFor: 'localhost'
@@ -1712,11 +1739,11 @@ testSend
 
 	self assert: mock sentMessage = 'Hallo NexP2P'! !
 
-!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 16/Dec/2026, 8:09:51 am (UTC)'!
+!NexCuisPlatformTest methodsFor: 'testing - handshake' stamp: 'schorsch 17/Dec/2026, 9:11:58 am (UTC)'!
 testHandshakeRequestUsesGeneratedKey
 	| key request |
 
-	key := NexCSPRNG generateWebSocketKey.
+	key := NexCuisPlatform generateWebSocketKey.
 
 	request := platform
 		handshakeRequestFor: 'localhost'

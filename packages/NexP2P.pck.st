@@ -1,4 +1,4 @@
-'From Cuis7.9 [latest update: #8340] on 16 December 2026 at 6:59:41 pm'!
+'From Cuis7.9 [latest update: #8340] on 17 December 2026 at 10:18:52 am'!
 'Description '!
 !provides: 'NexP2P' '1.7.1'!
 !requires: 'WebClient' '2.0.0' '2.*.*'!
@@ -49,6 +49,26 @@ Object subclass: #NexPeer
 NexPeer class
 	instanceVariableNames: ''!
 
+!classDefinition: #NexPlatform category: #'NexP2P-Core'!
+Object subclass: #NexPlatform
+	instanceVariableNames: ''
+	classVariableNames: 'Current'
+	poolDictionaries: ''
+	category: 'NexP2P-Core'!
+!classDefinition: 'NexPlatform class' category: #'NexP2P-Core'!
+NexPlatform class
+	instanceVariableNames: ''!
+
+!classDefinition: #NexCuisPlatform category: #'NexP2P-Cuis'!
+NexPlatform subclass: #NexCuisPlatform
+	instanceVariableNames: ''
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2P-Cuis'!
+!classDefinition: 'NexCuisPlatform class' category: #'NexP2P-Cuis'!
+NexCuisPlatform class
+	instanceVariableNames: ''!
+
 !classDefinition: #NexProtocol category: #'NexP2P-Core'!
 Object subclass: #NexProtocol
 	instanceVariableNames: 'platform'
@@ -77,16 +97,6 @@ Object subclass: #NexWebSocket
 	category: 'NexP2P-Core'!
 !classDefinition: 'NexWebSocket class' category: #'NexP2P-Core'!
 NexWebSocket class
-	instanceVariableNames: ''!
-
-!classDefinition: #NexCuisPlatform category: #'NexP2P-Cuis'!
-Object subclass: #NexCuisPlatform
-	instanceVariableNames: ''
-	classVariableNames: ''
-	poolDictionaries: ''
-	category: 'NexP2P-Cuis'!
-!classDefinition: 'NexCuisPlatform class' category: #'NexP2P-Cuis'!
-NexCuisPlatform class
 	instanceVariableNames: ''!
 
 !classDefinition: #NexBaseDelegate category: #'NexP2P-Delegate'!
@@ -424,14 +434,17 @@ validateHandshakeStatus: aStatusLine headers: aHeaders key: aKey
 	^ acceptHeader value = expectedAccept
 	! !
 
-!NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 9/Nov/2026, 8:45:16 am (UTC)'!
+!NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 8:46:39 am (UTC)'!
 dispatchRequest: aRequest
-	| method params selector result |
+	| method params hasId id result |
 
-	method := aRequest at: 'method' ifAbsent: [nil].
-	params := aRequest at: 'params' ifAbsent: [nil].
+	method := aRequest at: 'method' ifAbsent: [ nil ].
+	params := aRequest at: 'params' ifAbsent: [ nil ].
+	hasId := aRequest includesKey: 'id'.
+	id := hasId ifTrue: [ aRequest at: 'id' ] ifFalse: [ nil ].
 
-	(delegate handlesMethod: method) ifFalse: [
+	(delegate notNil and: [ delegate handlesMethod: method ]) ifFalse: [
+		hasId ifFalse: [ ^ nil ].
 		^ Dictionary new
 			at: 'jsonrpc' put: '2.0';
 			at: 'error' put: (
@@ -439,24 +452,32 @@ dispatchRequest: aRequest
 					at: 'code' put: -32601;
 					at: 'message' put: 'Method not found';
 					yourself);
-			at: 'id' put: (aRequest at: 'id' ifAbsent: [nil]);
+			at: 'id' put: id;
 			yourself
 	].
 
-	selector := method = 'system.ping'
-		ifTrue: [#ping]
-		ifFalse: [#echo:].
+	[
+		result := delegate invokeMethod: method withParams: params
+	] on: Error do: [ :ex |
+		hasId ifFalse: [ ^ nil ].
+		^ Dictionary new
+			at: 'jsonrpc' put: '2.0';
+			at: 'error' put: (
+				Dictionary new
+					at: 'code' put: -32603;
+					at: 'message' put: (ex messageText ifNil: [ 'Internal error' ]);
+					yourself);
+			at: 'id' put: id;
+			yourself
+	].
 
-	result := selector numArgs = 0
-		ifTrue: [delegate perform: selector]
-		ifFalse: [delegate perform: selector with: params].
+	hasId ifFalse: [ ^ nil ].
 
 	^ Dictionary new
 		at: 'jsonrpc' put: '2.0';
 		at: 'result' put: result;
-		at: 'id' put: (aRequest at: 'id' ifAbsent: [nil]);
-		yourself
-		! !
+		at: 'id' put: id;
+		yourself! !
 
 !NexDispatcher methodsFor: 'accessing' stamp: 'schorsch 6/Nov/2026, 3:24:28 pm (UTC)'!
 delegate
@@ -470,13 +491,13 @@ delegate: anObject
 
 	delegate := anObject! !
 
-!NexNode methodsFor: 'initialization' stamp: 'schorsch 13/Dec/2026, 5:22:39 pm (UTC)'!
+!NexNode methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 9:04:44 am (UTC)'!
 initialize
 	
 	super initialize.
 	
 	peers := Dictionary new.
-	platform := self class defaultPlatform.
+	platform := NexPlatform current.
 	
 	delegate := self class defaultDelegate.
 	dispatcher := self class defaultDispatcher.
@@ -497,7 +518,7 @@ acceptWebSocket: aWebSocket
 	session adoptWebSocket: aWebSocket.
 	session run! !
 
-!NexNode methodsFor: 'private' stamp: 'schorsch 16/Dec/2026, 5:28:03 pm (UTC)'!
+!NexNode methodsFor: 'private' stamp: 'schorsch 17/Dec/2026, 8:03:46 am (UTC)'!
 configureSession: aSession forPeer: aPeer
 	| protocol |
 
@@ -509,18 +530,29 @@ configureSession: aSession forPeer: aPeer
 
 	aSession onMessage: [ :data |
 		| message |
-		message := protocol decode: data.
-		(message includesKey: 'method')
-			ifTrue: [
-				| response |
-				response := dispatcher dispatchRequest: message.
-				response ifNotNil: [
-					aSession send: (protocol encode: response)
+		[
+			message := protocol decode: data.
+			(message includesKey: 'method')
+				ifTrue: [
+					| response |
+					response := dispatcher dispatchRequest: message.
+					response ifNotNil: [
+						aSession send: (protocol encode: response)
+					]
 				]
-			]
-			ifFalse: [
-				aSession handleIncomingResponse: message
-			]
+				ifFalse: [
+					aSession handleIncomingResponse: message
+				]
+		] on: Error do: [ :ex |
+			aSession send: (protocol encode: (Dictionary new
+				at: 'jsonrpc' put: '2.0';
+				at: 'error' put: (Dictionary new
+					at: 'code' put: -32700;
+					at: 'message' put: 'Parse error';
+					yourself);
+				at: 'id' put: nil;
+				yourself))
+		]
 	].
 
 	aSession onClose: [
@@ -766,11 +798,6 @@ defaultDispatcher
 
 	^NexDispatcher new.! !
 
-!NexNode class methodsFor: 'defaults' stamp: 'schorsch 13/Dec/2026, 5:29:27 pm (UTC)'!
-defaultPlatform
-
-	^ NexCuisPlatform new! !
-
 !NexNode class methodsFor: 'defaults' stamp: 'schorsch 3/Nov/2026, 4:46:52 pm (UTC)'!
 defaultPort
 
@@ -829,11 +856,251 @@ session: aSession
 
 	session := aSession! !
 
-!NexProtocol methodsFor: 'initialization' stamp: 'schorsch 13/Dec/2026, 5:17:42 pm (UTC)'!
+!NexPlatform methodsFor: 'websocket' stamp: 'schorsch 17/Dec/2026, 9:02:10 am (UTC)'!
+connectWebSocketTo: aHost port: aPort path: aPath
+
+	self subclassResponsibility! !
+
+!NexPlatform methodsFor: 'server' stamp: 'schorsch 17/Dec/2026, 9:01:41 am (UTC)'!
+startServerOn: aPort path: aPath onAccept: aBlock
+
+	self subclassResponsibility
+! !
+
+!NexPlatform methodsFor: 'server' stamp: 'schorsch 17/Dec/2026, 9:01:53 am (UTC)'!
+stopServer: aServer
+
+	self subclassResponsibility! !
+
+!NexPlatform methodsFor: 'json' stamp: 'schorsch 17/Dec/2026, 9:01:03 am (UTC)'!
+jsonDecode: aString
+
+	self subclassResponsibility
+! !
+
+!NexPlatform methodsFor: 'json' stamp: 'schorsch 17/Dec/2026, 9:01:15 am (UTC)'!
+jsonEncode: anObject
+
+	self subclassResponsibility! !
+
+!NexPlatform class methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 8:59:22 am (UTC)'!
+current
+
+	Current ifNil: [
+		self error: 'Keine NexPlatform registriert (z.B. NexCuisPlatform oder NexPharoPlatform laden).'
+	].
+	^ Current
+! !
+
+!NexPlatform class methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 8:59:37 am (UTC)'!
+current: aPlatform
+
+	Current := aPlatform
+! !
+
+!NexPlatform class methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 8:59:48 am (UTC)'!
+reset
+
+	Current := nil! !
+
+!NexCuisPlatform methodsFor: 'server' stamp: 'schorsch 13/Dec/2026, 5:15:14 pm (UTC)'!
+startServerOn: aPort path: aPath onAccept: aBlock
+	| server |
+
+	server := WebServer new.
+	server addService: aPath action: [ :req |
+		| ws |
+		ws := req asWebSocket.
+		ws timeout: 300.
+		aBlock value: ws
+	].
+
+	[
+		server listenOn: aPort
+	] on: Error do: [ :exception |
+		[ server destroy ] on: Error do: [ :ex | ].
+		exception pass
+	].
+
+	^ server
+	! !
+
+!NexCuisPlatform methodsFor: 'server' stamp: 'schorsch 13/Dec/2026, 5:15:25 pm (UTC)'!
+stopServer: aServer
+
+	aServer ifNil: [ ^ self ].
+	[ aServer destroy ] on: Error do: [ :ex |
+		Transcript
+			show: 'NexCuisPlatform: Fehler beim Stoppen des Servers: ';
+			show: ex description;
+			cr
+	]! !
+
+!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:02:43 pm (UTC)'!
+handshakeRequestFor: aHost port: aPort path: aPath key: aKey
+	| crlf |
+	
+	crlf := String crlfString.
+
+	^ String streamContents: [ :request |
+		request
+			nextPutAll: 'GET ', aPath, ' HTTP/1.1', crlf;
+			nextPutAll: 'Host: ', aHost, ':', aPort printString, crlf;
+			nextPutAll: 'Upgrade: websocket', crlf;
+			nextPutAll: 'Connection: Upgrade', crlf;
+			nextPutAll: 'Sec-WebSocket-Key: ', aKey, crlf;
+			nextPutAll: 'Sec-WebSocket-Version: 13', crlf;
+			nextPutAll: crlf
+	]
+! !
+
+!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:03:18 pm (UTC)'!
+performHandshakeOn: aStream host: aHost port: aPort path: aPath key: aKey
+	| request statusLine headers |
+
+	request := self
+		handshakeRequestFor: aHost
+		port: aPort
+		path: aPath
+		key: aKey.
+
+	aStream nextPutAll: request.
+	aStream flush.
+
+	statusLine := aStream upToAll: String crlfString.
+	headers := WebUtils readHeadersFrom: aStream.
+
+	^ self
+		validateHandshakeStatus: statusLine
+		headers: headers
+		key: aKey
+		! !
+
+!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:03:40 pm (UTC)'!
+validateHandshakeStatus: aStatusLine headers: aHeaders key: aKey
+	| acceptHeader upgradeHeader connectionHeader expectedAccept |
+	
+	(aStatusLine beginsWith: 'HTTP/1.1 101 ')
+		ifFalse: [ ^ false ].
+
+	upgradeHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'upgrade' ]
+		ifNone: [ ^ false ].
+
+	upgradeHeader value asLowercase = 'websocket'
+		ifFalse: [ ^ false ].
+
+	connectionHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'connection' ]
+		ifNone: [ ^ false ].
+
+	(connectionHeader value asLowercase includesSubString: 'upgrade')
+		ifFalse: [ ^ false ].
+		
+	acceptHeader := aHeaders
+		detect: [ :each | each key asLowercase = 'sec-websocket-accept' ]
+		ifNone: [ ^ false ].
+
+	expectedAccept := WebUtils webSocketHash13: aKey.
+
+	^ acceptHeader value = expectedAccept
+	! !
+
+!NexCuisPlatform methodsFor: 'websocket' stamp: 'schorsch 17/Dec/2026, 9:11:35 am (UTC)'!
+connectWebSocketTo: aHost port: aPort path: aPath
+	| stream key ws |
+
+	stream := SocketStream
+		openConnectionToHostNamed: aHost
+		port: aPort.
+	stream timeout: 300.
+
+	"key := NexCSPRNG generateWebSocketKey."
+	key := self class generateWebSocketKey.
+
+	(self
+		performHandshakeOn: stream
+		host: aHost
+		port: aPort
+		path: aPath
+		key: key)
+			ifFalse: [
+				[ stream close ] on: Error do: [ :ex | ].
+				self error: 'WebSocket RFC 6455 handshake failed'
+			].
+
+	ws := WebSocket13 on: stream.
+	ws masking: true.
+	^ ws
+	! !
+
+!NexCuisPlatform methodsFor: 'json' stamp: 'schorsch 13/Dec/2026, 5:13:36 pm (UTC)'!
+jsonDecode: aString
+
+	^ Json readFrom: aString readStream
+	! !
+
+!NexCuisPlatform methodsFor: 'json' stamp: 'schorsch 13/Dec/2026, 5:14:22 pm (UTC)'!
+jsonEncode: anObject
+
+	^ Json render: anObject
+	! !
+
+!NexCuisPlatform class methodsFor: 'crypto' stamp: 'schorsch 17/Dec/2026, 9:16:49 am (UTC)'!
+generateWebSocketKey
+
+	"Erzeugt 16 Zufallsbytes und liefert deren Base64-Repräsentation"
+	^ (self randomBytes: 16) base64Encoded! !
+
+!NexCuisPlatform class methodsFor: 'crypto' stamp: 'schorsch 16/Dec/2026, 4:57:26 pm (UTC)'!
+randomBytes: count
+	"Returns a ByteArray of count cryptographically strong pseudo-random bytes."
+
+	| urandom out entropy sha digest |
+
+	count <= 0 ifTrue: [ ^ #[] ].
+
+	"1. POSIX (/dev/urandom)"
+	[
+		urandom := '/dev/urandom' asFileEntry.
+		urandom exists ifTrue: [
+			^ urandom readStreamDo: [ :stream |
+				stream binary.
+				(stream next: count) asByteArray ] ]
+	] on: Error do: [ :ex | "use fallback" ].
+
+	"2. Cross-Platform Standalone Fallback"
+	out := WriteStream on: (ByteArray new: count).
+	sha := SecureHashAlgorithm256 new.
+	[ out position < count ] whileTrue: [
+		entropy := String streamContents: [ :strm |
+			strm
+				nextPutAll: Time millisecondClockValue printString;
+				nextPut: $-;
+				nextPutAll: Time localMicrosecondClock printString;
+				nextPut: $-;
+				nextPutAll: Processor activeProcess identityHash printString;
+				nextPut: $-;
+				nextPutAll: Object new identityHash printString;
+				nextPut: $-;
+				nextPutAll: (Random new next * 16rFFFFFFFF) truncated printString ].
+		digest := sha hashMessage: entropy asUtf8Bytes.
+		1 to: 32 do: [ :i | out nextPut: (digest digitAt: i) ]
+	].
+	^ out contents copyFrom: 1 to: count
+	! !
+
+!NexCuisPlatform class methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 9:03:33 am (UTC)'!
+initialize
+
+	NexPlatform current: self new! !
+
+!NexProtocol methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 9:05:03 am (UTC)'!
 initialize
 
 	super initialize.
-	platform := NexNode defaultPlatform
+	
+	platform := NexPlatform current
 ! !
 
 !NexProtocol methodsFor: 'decoding' stamp: 'schorsch 13/Dec/2026, 5:19:11 pm (UTC)'!
@@ -1109,12 +1376,12 @@ onMessage: aBlock
 	messageHandler := aBlock.
 	webSocket ifNotNil: [ webSocket onMessage: aBlock ]! !
 
-!NexSession methodsFor: 'initialization' stamp: 'schorsch 16/Dec/2026, 5:24:18 pm (UTC)'!
+!NexSession methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 9:05:42 am (UTC)'!
 initialize
 
 	super initialize.
 	
-	platform := NexNode defaultPlatform.
+	platform := NexPlatform current.
 	nextRequestId := 0.
 	pendingRequests := Dictionary new.
 	requestMutex := Mutex new! !
@@ -1320,11 +1587,12 @@ run
 
 	webSocket run! !
 
-!NexWebSocket methodsFor: 'initialization' stamp: 'schorsch 15/Dec/2026, 4:39:54 pm (UTC)'!
+!NexWebSocket methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 9:05:20 am (UTC)'!
 initialize
 
 	super initialize.
-	platform := NexNode defaultPlatform.
+	
+	platform := NexPlatform current.
 	state := #disconnected! !
 
 !NexWebSocket methodsFor: 'events-triggering' stamp: 'schorsch 15/Dec/2026, 4:44:49 pm (UTC)'!
@@ -1372,192 +1640,6 @@ triggerError: anError
 		errorHandler value: anError
 	]! !
 
-!NexCuisPlatform methodsFor: 'server' stamp: 'schorsch 13/Dec/2026, 5:15:14 pm (UTC)'!
-startServerOn: aPort path: aPath onAccept: aBlock
-	| server |
-
-	server := WebServer new.
-	server addService: aPath action: [ :req |
-		| ws |
-		ws := req asWebSocket.
-		ws timeout: 300.
-		aBlock value: ws
-	].
-
-	[
-		server listenOn: aPort
-	] on: Error do: [ :exception |
-		[ server destroy ] on: Error do: [ :ex | ].
-		exception pass
-	].
-
-	^ server
-	! !
-
-!NexCuisPlatform methodsFor: 'server' stamp: 'schorsch 13/Dec/2026, 5:15:25 pm (UTC)'!
-stopServer: aServer
-
-	aServer ifNil: [ ^ self ].
-	[ aServer destroy ] on: Error do: [ :ex |
-		Transcript
-			show: 'NexCuisPlatform: Fehler beim Stoppen des Servers: ';
-			show: ex description;
-			cr
-	]! !
-
-!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:02:43 pm (UTC)'!
-handshakeRequestFor: aHost port: aPort path: aPath key: aKey
-	| crlf |
-	
-	crlf := String crlfString.
-
-	^ String streamContents: [ :request |
-		request
-			nextPutAll: 'GET ', aPath, ' HTTP/1.1', crlf;
-			nextPutAll: 'Host: ', aHost, ':', aPort printString, crlf;
-			nextPutAll: 'Upgrade: websocket', crlf;
-			nextPutAll: 'Connection: Upgrade', crlf;
-			nextPutAll: 'Sec-WebSocket-Key: ', aKey, crlf;
-			nextPutAll: 'Sec-WebSocket-Version: 13', crlf;
-			nextPutAll: crlf
-	]
-! !
-
-!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:03:18 pm (UTC)'!
-performHandshakeOn: aStream host: aHost port: aPort path: aPath key: aKey
-	| request statusLine headers |
-
-	request := self
-		handshakeRequestFor: aHost
-		port: aPort
-		path: aPath
-		key: aKey.
-
-	aStream nextPutAll: request.
-	aStream flush.
-
-	statusLine := aStream upToAll: String crlfString.
-	headers := WebUtils readHeadersFrom: aStream.
-
-	^ self
-		validateHandshakeStatus: statusLine
-		headers: headers
-		key: aKey
-		! !
-
-!NexCuisPlatform methodsFor: 'websocket - private' stamp: 'schorsch 15/Dec/2026, 4:03:40 pm (UTC)'!
-validateHandshakeStatus: aStatusLine headers: aHeaders key: aKey
-	| acceptHeader upgradeHeader connectionHeader expectedAccept |
-	
-	(aStatusLine beginsWith: 'HTTP/1.1 101 ')
-		ifFalse: [ ^ false ].
-
-	upgradeHeader := aHeaders
-		detect: [ :each | each key asLowercase = 'upgrade' ]
-		ifNone: [ ^ false ].
-
-	upgradeHeader value asLowercase = 'websocket'
-		ifFalse: [ ^ false ].
-
-	connectionHeader := aHeaders
-		detect: [ :each | each key asLowercase = 'connection' ]
-		ifNone: [ ^ false ].
-
-	(connectionHeader value asLowercase includesSubString: 'upgrade')
-		ifFalse: [ ^ false ].
-		
-	acceptHeader := aHeaders
-		detect: [ :each | each key asLowercase = 'sec-websocket-accept' ]
-		ifNone: [ ^ false ].
-
-	expectedAccept := WebUtils webSocketHash13: aKey.
-
-	^ acceptHeader value = expectedAccept
-	! !
-
-!NexCuisPlatform methodsFor: 'websocket' stamp: 'schorsch 15/Dec/2026, 4:01:34 pm (UTC)'!
-connectWebSocketTo: aHost port: aPort path: aPath
-	| stream key ws |
-
-	stream := SocketStream
-		openConnectionToHostNamed: aHost
-		port: aPort.
-	stream timeout: 300.
-
-	key := NexCSPRNG generateWebSocketKey.
-
-	(self
-		performHandshakeOn: stream
-		host: aHost
-		port: aPort
-		path: aPath
-		key: key)
-			ifFalse: [
-				[ stream close ] on: Error do: [ :ex | ].
-				self error: 'WebSocket RFC 6455 handshake failed'
-			].
-
-	ws := WebSocket13 on: stream.
-	ws masking: true.
-	^ ws
-	! !
-
-!NexCuisPlatform methodsFor: 'json' stamp: 'schorsch 13/Dec/2026, 5:13:36 pm (UTC)'!
-jsonDecode: aString
-
-	^ Json readFrom: aString readStream
-	! !
-
-!NexCuisPlatform methodsFor: 'json' stamp: 'schorsch 13/Dec/2026, 5:14:22 pm (UTC)'!
-jsonEncode: anObject
-
-	^ Json render: anObject
-	! !
-
-!NexCuisPlatform class methodsFor: 'as yet unclassified' stamp: 'schorsch 16/Dec/2026, 5:01:44 pm (UTC)'!
-generateWebSocketKey
-
-	"Erzeugt 16 Zufallsbytes und liefert deren Base64-Repräsentation"
-	^ self randomBytes: 16! !
-
-!NexCuisPlatform class methodsFor: 'as yet unclassified' stamp: 'schorsch 16/Dec/2026, 4:57:26 pm (UTC)'!
-randomBytes: count
-	"Returns a ByteArray of count cryptographically strong pseudo-random bytes."
-
-	| urandom out entropy sha digest |
-
-	count <= 0 ifTrue: [ ^ #[] ].
-
-	"1. POSIX (/dev/urandom)"
-	[
-		urandom := '/dev/urandom' asFileEntry.
-		urandom exists ifTrue: [
-			^ urandom readStreamDo: [ :stream |
-				stream binary.
-				(stream next: count) asByteArray ] ]
-	] on: Error do: [ :ex | "use fallback" ].
-
-	"2. Cross-Platform Standalone Fallback"
-	out := WriteStream on: (ByteArray new: count).
-	sha := SecureHashAlgorithm256 new.
-	[ out position < count ] whileTrue: [
-		entropy := String streamContents: [ :strm |
-			strm
-				nextPutAll: Time millisecondClockValue printString;
-				nextPut: $-;
-				nextPutAll: Time localMicrosecondClock printString;
-				nextPut: $-;
-				nextPutAll: Processor activeProcess identityHash printString;
-				nextPut: $-;
-				nextPutAll: Object new identityHash printString;
-				nextPut: $-;
-				nextPutAll: (Random new next * 16rFFFFFFFF) truncated printString ].
-		digest := sha hashMessage: entropy asUtf8Bytes.
-		1 to: 32 do: [ :i | out nextPut: (digest digitAt: i) ]
-	].
-	^ out contents copyFrom: 1 to: count
-	! !
-
 !NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 9/Nov/2026, 12:28:30 pm (UTC)'!
 echo: anObject
 
@@ -1568,9 +1650,48 @@ ping
 
 	^ DateAndTime now asString! !
 
-!NexBaseDelegate methodsFor: 'validation' stamp: 'schorsch 8/Nov/2026, 3:28:36 pm (UTC)'!
+!NexBaseDelegate methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 7:59:32 am (UTC)'!
+invokeMethod: aMethodName withParams: aParams
+	| preferUnary selector |
+
+	preferUnary := aParams isNil.
+	selector := self selectorForMethod: aMethodName hasParams: preferUnary not.
+
+	(self respondsTo: selector) ifFalse: [
+		selector := self selectorForMethod: aMethodName hasParams: preferUnary
+	].
+
+	^ selector numArgs = 0
+		ifTrue: [ self perform: selector ]
+		ifFalse: [ self perform: selector with: aParams ]! !
+
+!NexBaseDelegate methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 7:59:18 am (UTC)'!
+selectorForMethod: aMethodName hasParams: aBoolean
+	| dotIndex localPart parts |
+
+	dotIndex := aMethodName indexOf: $..
+	localPart := dotIndex > 0
+		ifTrue: [ aMethodName copyFrom: dotIndex + 1 to: aMethodName size ]
+		ifFalse: [ aMethodName ].
+
+	parts := localPart findTokens: '.'.
+	^ (String streamContents: [ :s |
+		s nextPutAll: parts first.
+		2 to: parts size do: [ :i |
+			s nextPutAll: (parts at: i) capitalized
+		].
+		aBoolean ifTrue: [ s nextPut: $: ]
+	]) asSymbol
+! !
+
+!NexBaseDelegate methodsFor: 'validation' stamp: 'schorsch 17/Dec/2026, 8:48:44 am (UTC)'!
 handlesMethod: aString
 
 	Transcript show: 'NexBaseDelegate>>handlesMethod: - aString: ', aString; cr.
 
-	^ #('system.ping' 'system.echo') includes: aString! !
+	^ #('system.echo' 'system.ping') includes: aString.
+
+"
+	^ (#('custom.greet' 'billing.invoice.create') includes: aString) or: [ super handlesMethod: aString ])
+"! !
+NexCuisPlatform initialize!
