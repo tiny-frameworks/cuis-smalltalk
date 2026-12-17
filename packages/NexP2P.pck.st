@@ -1,4 +1,4 @@
-'From Cuis7.9 [latest update: #8340] on 17 December 2026 at 10:18:52 am'!
+'From Cuis7.9 [latest update: #8340] on 17 December 2026 at 7:12:44 pm'!
 'Description '!
 !provides: 'NexP2P' '1.7.1'!
 !requires: 'WebClient' '2.0.0' '2.*.*'!
@@ -7,7 +7,28 @@ SystemOrganization addCategory: #NexP2P!
 SystemOrganization addCategory: #'NexP2P-Core'!
 SystemOrganization addCategory: #'NexP2P-Delegate'!
 SystemOrganization addCategory: #'NexP2P-Cuis'!
+SystemOrganization addCategory: #'NexP2P-Auth'!
 
+
+!classDefinition: #NexBaseAuthenticator category: #'NexP2P-Auth'!
+Object subclass: #NexBaseAuthenticator
+	instanceVariableNames: ''
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2P-Auth'!
+!classDefinition: 'NexBaseAuthenticator class' category: #'NexP2P-Auth'!
+NexBaseAuthenticator class
+	instanceVariableNames: ''!
+
+!classDefinition: #NexTokenAuthenticator category: #'NexP2P-Auth'!
+NexBaseAuthenticator subclass: #NexTokenAuthenticator
+	instanceVariableNames: 'validTokens'
+	classVariableNames: ''
+	poolDictionaries: ''
+	category: 'NexP2P-Auth'!
+!classDefinition: 'NexTokenAuthenticator class' category: #'NexP2P-Auth'!
+NexTokenAuthenticator class
+	instanceVariableNames: ''!
 
 !classDefinition: #NexCuisWebSocket category: #'NexP2P-Core'!
 Object subclass: #NexCuisWebSocket
@@ -81,7 +102,7 @@ NexProtocol class
 
 !classDefinition: #NexSession category: #'NexP2P-Core'!
 Object subclass: #NexSession
-	instanceVariableNames: 'peer webSocket platform state connectHandler messageHandler closeHandler errorHandler nextRequestId pendingRequests requestMutex'
+	instanceVariableNames: 'peer webSocket platform state connectHandler authenticated messageHandler closeHandler errorHandler nextRequestId pendingRequests requestMutex'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2P-Core'!
@@ -101,7 +122,7 @@ NexWebSocket class
 
 !classDefinition: #NexBaseDelegate category: #'NexP2P-Delegate'!
 Object subclass: #NexBaseDelegate
-	instanceVariableNames: ''
+	instanceVariableNames: 'authenticator'
 	classVariableNames: ''
 	poolDictionaries: ''
 	category: 'NexP2P-Delegate'!
@@ -109,6 +130,48 @@ Object subclass: #NexBaseDelegate
 NexBaseDelegate class
 	instanceVariableNames: ''!
 
+
+!NexBaseAuthenticator methodsFor: 'testing' stamp: 'schorsch 17/Dec/2026, 5:36:19 pm (UTC)'!
+requiresAuthentication
+
+	^ true! !
+
+!NexBaseAuthenticator methodsFor: 'authentication' stamp: 'schorsch 17/Dec/2026, 5:36:49 pm (UTC)'!
+authenticate: aParams forSession: aSession
+	"Prüft Credentials in aParams (z. B. token, apiKey, user/password).
+	Gibt ein Dictionary mit dem Auth-Ergebnis zurück, z. B.:
+	{'authenticated' -> true. 'subject' -> 'node-a'}."
+
+	self subclassResponsibility! !
+
+!NexTokenAuthenticator methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 5:38:38 pm (UTC)'!
+addToken: aString
+
+	validTokens add: aString! !
+
+!NexTokenAuthenticator methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 5:38:13 pm (UTC)'!
+initialize
+
+	super initialize.
+
+	validTokens := Set new! !
+
+!NexTokenAuthenticator methodsFor: 'authentication' stamp: 'schorsch 17/Dec/2026, 5:42:42 pm (UTC)'!
+authenticate: aParams forSession: aSession
+	| token isValid |
+
+	token := (aParams isKindOf: Dictionary)
+		ifTrue: [ aParams at: 'token' ifAbsent: [ nil ] ]
+		ifFalse: [ nil ].
+
+	isValid := token notNil and: [ validTokens includes: token ].
+	isValid ifTrue: [
+		aSession ifNotNil: [ aSession authenticated: true ]
+	].
+
+	^ Dictionary new
+		at: 'authenticated' put: isValid;
+		yourself! !
 
 !NexCuisWebSocket methodsFor: 'initialization' stamp: 'schorsch 11/Nov/2026, 3:47:10 pm (UTC)'!
 initialize
@@ -434,8 +497,13 @@ validateHandshakeStatus: aStatusLine headers: aHeaders key: aKey
 	^ acceptHeader value = expectedAccept
 	! !
 
-!NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 8:46:39 am (UTC)'!
+!NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 6:07:18 pm (UTC)'!
 dispatchRequest: aRequest
+
+	^ self dispatchRequest: aRequest forSession: nil! !
+
+!NexDispatcher methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 6:06:49 pm (UTC)'!
+dispatchRequest: aRequest forSession: aSession
 	| method params hasId id result |
 
 	method := aRequest at: 'method' ifAbsent: [ nil ].
@@ -447,26 +515,29 @@ dispatchRequest: aRequest
 		hasId ifFalse: [ ^ nil ].
 		^ Dictionary new
 			at: 'jsonrpc' put: '2.0';
-			at: 'error' put: (
-				Dictionary new
-					at: 'code' put: -32601;
-					at: 'message' put: 'Method not found';
-					yourself);
+			at: 'error' put: (Dictionary new
+				at: 'code' put: -32601;
+				at: 'message' put: 'Method not found';
+				yourself);
 			at: 'id' put: id;
 			yourself
 	].
 
 	[
-		result := delegate invokeMethod: method withParams: params
+		result := delegate
+			invokeMethod: method
+			withParams: params
+			forSession: aSession
 	] on: Error do: [ :ex |
 		hasId ifFalse: [ ^ nil ].
 		^ Dictionary new
 			at: 'jsonrpc' put: '2.0';
-			at: 'error' put: (
-				Dictionary new
-					at: 'code' put: -32603;
-					at: 'message' put: (ex messageText ifNil: [ 'Internal error' ]);
-					yourself);
+			at: 'error' put: (Dictionary new
+				at: 'code' put: ((ex respondsTo: #code)
+					ifTrue: [ ex code ]
+					ifFalse: [ -32603 ]);
+				at: 'message' put: (ex messageText ifNil: [ 'Internal error' ]);
+				yourself);
 			at: 'id' put: id;
 			yourself
 	].
@@ -755,6 +826,39 @@ stop
 	server := nil.
 
 	self markAsStopped! !
+
+!NexNode methodsFor: 'rpc' stamp: 'schorsch 17/Dec/2026, 4:18:48 pm (UTC)'!
+broadcastNotification: aMethod params: aParams
+
+	peers values copy do: [ :peer |
+		(peer session notNil and: [ peer session isConnected ]) ifTrue: [
+			[
+				peer session
+					sendNotification: aMethod
+					params: aParams
+			] on: Error do: [ :ex |
+				Transcript
+					show: 'NexNode - Broadcast-Fehler (Peer ';
+					show: peer id printString;
+					show: '): ';
+					show: ex description;
+					cr
+			]
+		]
+	]! !
+
+!NexNode methodsFor: 'rpc' stamp: 'schorsch 17/Dec/2026, 4:18:33 pm (UTC)'!
+sendNotification: aMethod params: aParams toPeer: aPeerId
+	| peer |
+
+	peer := self peerAt: aPeerId.
+	peer ifNil: [ self error: 'Unbekannter Peer: ', aPeerId printString ].
+	peer session ifNil: [ self error: 'Peer hat keine aktive Session: ', aPeerId printString ].
+
+	peer session
+		sendNotification: aMethod
+		params: aParams
+! !
 
 !NexNode methodsFor: 'rpc' stamp: 'schorsch 16/Dec/2026, 5:29:23 pm (UTC)'!
 sendRequest: aMethod params: aParams toPeer: aPeerId
@@ -1207,6 +1311,16 @@ run
 
 	webSocket run! !
 
+!NexSession methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 5:40:57 pm (UTC)'!
+authenticated
+
+	^ authenticated! !
+
+!NexSession methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 5:41:10 pm (UTC)'!
+authenticated: aBoolean
+
+	authenticated := aBoolean! !
+
 !NexSession methodsFor: 'accessing' stamp: 'schorsch 4/Nov/2026, 5:55:30 pm (UTC)'!
 peer
 	"Answer the value of peer"
@@ -1259,6 +1373,27 @@ handleIncomingResponse: aMessage
 	handler ifNotNil: [
 		handler value: aMessage
 	]! !
+
+!NexSession methodsFor: 'rpc' stamp: 'schorsch 17/Dec/2026, 4:16:58 pm (UTC)'!
+sendNotification: aMethod params: aParams
+	| protocol notification |
+
+	self isConnected ifFalse: [
+		self error: 'Keine aktive Session'
+	].
+
+	protocol := NexProtocol new.
+	protocol platform: platform.
+
+	notification := Dictionary new
+		at: 'jsonrpc' put: '2.0';
+		at: 'method' put: aMethod;
+		yourself.
+	aParams ifNotNil: [
+		notification at: 'params' put: aParams
+	].
+
+	self send: (protocol encode: notification)! !
 
 !NexSession methodsFor: 'rpc' stamp: 'schorsch 16/Dec/2026, 5:25:15 pm (UTC)'!
 sendRequest: aMethod params: aParams onResponse: aBlock
@@ -1343,6 +1478,11 @@ nextRequestId
 		nextRequestId
 	]! !
 
+!NexSession methodsFor: 'testing' stamp: 'schorsch 17/Dec/2026, 5:41:20 pm (UTC)'!
+isAuthenticated
+
+	^ authenticated = true! !
+
 !NexSession methodsFor: 'testing' stamp: 'schorsch 4/Nov/2026, 6:00:33 pm (UTC)'!
 isConnected
 
@@ -1376,12 +1516,13 @@ onMessage: aBlock
 	messageHandler := aBlock.
 	webSocket ifNotNil: [ webSocket onMessage: aBlock ]! !
 
-!NexSession methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 9:05:42 am (UTC)'!
+!NexSession methodsFor: 'initialization' stamp: 'schorsch 17/Dec/2026, 5:40:40 pm (UTC)'!
 initialize
 
 	super initialize.
 	
 	platform := NexPlatform current.
+	authenticated := false.
 	nextRequestId := 0.
 	pendingRequests := Dictionary new.
 	requestMutex := Mutex new! !
@@ -1640,6 +1781,23 @@ triggerError: anError
 		errorHandler value: anError
 	]! !
 
+!NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 17/Dec/2026, 6:05:11 pm (UTC)'!
+auth: params
+
+	^ self auth: params forSession: nil! !
+
+!NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 17/Dec/2026, 6:05:39 pm (UTC)'!
+auth: params forSession: aSession
+
+	authenticator ifNil: [
+		aSession ifNotNil: [ aSession authenticated: true ].
+		^ Dictionary new
+			at: 'authenticated' put: true;
+			yourself
+	].
+
+	^ authenticator authenticate: params forSession: aSession! !
+
 !NexBaseDelegate methodsFor: 'rpc methods' stamp: 'schorsch 9/Nov/2026, 12:28:30 pm (UTC)'!
 echo: anObject
 
@@ -1665,6 +1823,23 @@ invokeMethod: aMethodName withParams: aParams
 		ifTrue: [ self perform: selector ]
 		ifFalse: [ self perform: selector with: aParams ]! !
 
+!NexBaseDelegate methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 6:04:36 pm (UTC)'!
+invokeMethod: aMethodName withParams: aParams forSession: aSession
+	| result |
+
+	(self requiresAuthentication
+		and: [ (self publicMethods includes: aMethodName) not ]
+		and: [ aSession isNil or: [ aSession isAuthenticated not ] ]) ifTrue: [
+			self error: 'Unauthorized'
+	].
+
+	aMethodName = 'system.auth' ifTrue: [
+		^ self auth: aParams forSession: aSession
+	].
+
+	result := self invokeMethod: aMethodName withParams: aParams.
+	^ result! !
+
 !NexBaseDelegate methodsFor: 'dispatching' stamp: 'schorsch 17/Dec/2026, 7:59:18 am (UTC)'!
 selectorForMethod: aMethodName hasParams: aBoolean
 	| dotIndex localPart parts |
@@ -1684,14 +1859,35 @@ selectorForMethod: aMethodName hasParams: aBoolean
 	]) asSymbol
 ! !
 
-!NexBaseDelegate methodsFor: 'validation' stamp: 'schorsch 17/Dec/2026, 8:48:44 am (UTC)'!
+!NexBaseDelegate methodsFor: 'validation' stamp: 'schorsch 17/Dec/2026, 6:03:48 pm (UTC)'!
 handlesMethod: aString
 
-	Transcript show: 'NexBaseDelegate>>handlesMethod: - aString: ', aString; cr.
-
-	^ #('system.echo' 'system.ping') includes: aString.
+	^ #('system.echo' 'system.ping' 'system.auth') includes: aString.
 
 "
 	^ (#('custom.greet' 'billing.invoice.create') includes: aString) or: [ super handlesMethod: aString ])
 "! !
+
+!NexBaseDelegate methodsFor: 'authentification' stamp: 'schorsch 17/Dec/2026, 6:08:36 pm (UTC)'!
+publicMethods
+	"Methods allowed before a session is authenticated."
+
+	^ #('system.auth' 'system.ping' 'system.echo')! !
+
+!NexBaseDelegate methodsFor: 'authentification' stamp: 'schorsch 17/Dec/2026, 6:03:05 pm (UTC)'!
+requiresAuthentication
+
+	^ authenticator notNil and: [ authenticator requiresAuthentication ]! !
+
+!NexBaseDelegate methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 6:02:20 pm (UTC)'!
+authenticator
+	"Answer the value of authenticator"
+
+	^ authenticator! !
+
+!NexBaseDelegate methodsFor: 'accessing' stamp: 'schorsch 17/Dec/2026, 6:02:20 pm (UTC)'!
+authenticator: anObject
+	"Set the value of authenticator"
+
+	authenticator := anObject! !
 NexCuisPlatform initialize!

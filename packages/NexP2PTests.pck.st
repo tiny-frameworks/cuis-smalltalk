@@ -1,4 +1,4 @@
-'From Cuis7.9 [latest update: #8340] on 17 December 2026 at 10:18:46 am'!
+'From Cuis7.9 [latest update: #8340] on 17 December 2026 at 7:12:39 pm'!
 'Description '!
 !provides: 'NexP2PTests' '1.0.0'!
 !requires: 'NexP2P' '1.7.1' '1.*.*'!
@@ -757,6 +757,30 @@ testDisconnectRemovesPeer
 
 	self assert: (node peerAt: peer id) isNil! !
 
+!NexNodeTest methodsFor: 'testing - rpc' stamp: 'schorsch 17/Dec/2026, 4:21:22 pm (UTC)'!
+testBroadcastNotificationSendsToAllConnectedPeers
+	| socketA socketB peerA peerB |
+
+	socketA := NexWebSocketMock new.
+	socketB := NexWebSocketMock new.
+
+	platformMock connectedSocket: socketA.
+	peerA := node connectToHost: '127.0.0.1' port: 40401.
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait.
+
+	platformMock connectedSocket: socketB.
+	peerB := node connectToHost: '127.0.0.1' port: 40402.
+	platformMock releaseConnect.
+	(Delay forMilliseconds: 50) wait.
+
+	node broadcastNotification: 'system.ping' params: nil.
+
+	self assert: (socketA sentMessage includesSubString: '"method": "system.ping"').
+	self deny: (socketA sentMessage includesSubString: '"id"').
+	self assert: (socketB sentMessage includesSubString: '"method": "system.ping"').
+	self deny: (socketB sentMessage includesSubString: '"id"')! !
+
 !NexPeerTest methodsFor: 'testing' stamp: 'schorsch 9/Nov/2026, 12:31:30 pm (UTC)'!
 testAccessors
 
@@ -850,6 +874,28 @@ testDisconnectResolvesPendingRequestsWithError
 
 	self assert: receivedResponse notNil.
 	self assert: (receivedResponse includesKey: 'error')! !
+
+!NexSessionTest methodsFor: 'testing - rpc' stamp: 'schorsch 17/Dec/2026, 4:20:07 pm (UTC)'!
+testSendNotificationHasNoId
+	| socketMock |
+
+	socketMock := NexWebSocketMock new.
+	session adoptWebSocket: socketMock.
+
+	session
+		sendNotification: 'system.ping'
+		params: (Dictionary new at: 'info' put: 'alive'; yourself).
+
+	self assert: (socketMock sentMessage includesSubString: '"method": "system.ping"').
+	self deny: (socketMock sentMessage includesSubString: '"id"')
+! !
+
+!NexSessionTest methodsFor: 'testing - rpc' stamp: 'schorsch 17/Dec/2026, 4:20:22 pm (UTC)'!
+testSendNotificationWhenDisconnectedRaisesError
+
+	self should: [
+		session sendNotification: 'system.ping' params: nil
+	] raise: Error! !
 
 !NexSessionTest methodsFor: 'testing - rpc' stamp: 'schorsch 16/Dec/2026, 5:30:26 pm (UTC)'!
 testSendRequestMatchesResponseById
