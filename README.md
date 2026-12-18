@@ -39,7 +39,7 @@ where file-based synchronization is required.
 * [NexUtils-RFC6455](readme-rfc6455.md)  
 A lightweight, RFC 6455-compliant WebSocket (Version 13) client and server implementation for Cuis Smalltalk (`WebClient-Core`), modernized from the legacy `WebSocket07` baseline.
  
-* []NexUtils-P2P](readme-p2p.md)  
+* [NexUtils-P2P](readme-p2p.md)  
 A Peer-to-peer communication infrastructure for Cuis applications.
 
 ---
