@@ -36,6 +36,9 @@ loader pattern support and JSON persistence.
 A lightweight logging framework for Cuis applications. NexUtils-Logger uses `NexLockFile`
 where file-based synchronization is required.
 
+* [NexUtils-RFC6455](readme-rfc6455.md)  
+A lightweight, RFC 6455-compliant WebSocket (Version 13) client and server implementation for Cuis Smalltalk (`WebClient-Core`), modernized from the legacy `WebSocket07` baseline.
+ 
 * []NexUtils-P2P](readme-p2p.md)  
 A Peer-to-peer communication infrastructure for Cuis applications.
 
@@ -52,7 +55,7 @@ Clone the canonical repository or the mirror:
 ```text
 git clone https://codeberg.org/tiny-frameworks/Cuis-Smalltalk.git
 # or
-git clone httsp://github.com/tiny-frameworks/Cuis-Smalltalk.git
+git clone https://github.com/tiny-frameworks/Cuis-Smalltalk.git
 
 ```
 
@@ -81,12 +84,17 @@ Cuis-Smalltalk
 │   ├── NexLogging.pck.st
 │   ├── NexLoggingTests.pck.st
 │   ├── NexP2P.pck.st
-│   └── NexP2PTests.pck.st
+│   ├── NexP2PTests.pck.st
+│   │
+│   ├── WebClient.pck.st
+│   └── Tests-WebClient.pck.st
+│
 │
 ├── readme.md
 ├── readme-cache.md
 ├── readme-logger.md
-└── readme-p2p.md
+├── readme-p2p.md
+└── readme-rfc6455.md
 ```
 
 ---
