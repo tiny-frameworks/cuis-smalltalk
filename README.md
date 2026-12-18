@@ -28,18 +28,18 @@ JSON-RPC, peer-to-peer communication, and other application infrastructure.
 
 ## Components
 
-* [NexUtils-Cache](readme-cache.md)  
+* [NexUtils-Cache](readme-cache.md)
 A lightweight, thread-safe, zero-dependency LRU-Cache with TTL (Time-To-Live) expiration,
 loader pattern support and JSON persistence.
 
-* [NexUtils-Logger](readme-logger.md)  
+* [NexUtils-Logger](readme-logger.md)
 A lightweight logging framework for Cuis applications. NexUtils-Logger uses `NexLockFile`
 where file-based synchronization is required.
 
-* [NexUtils-RFC6455](readme-rfc6455.md)  
+* [NexUtils-RFC6455](readme-rfc6455.md)
 A lightweight, RFC 6455-compliant WebSocket (Version 13) client and server implementation for Cuis Smalltalk (`WebClient-Core`), modernized from the legacy `WebSocket07` baseline.
  
-* [NexUtils-P2P](readme-p2p.md)  
+* [NexUtils-P2P](readme-p2p.md)
 A Peer-to-peer communication infrastructure for Cuis applications.
 
 ---
