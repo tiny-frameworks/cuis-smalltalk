@@ -179,6 +179,7 @@ log formatter: NexJsonLogFormatter new.
 ---
 
 ## License
+
 See the [cuis-smalltalk repository](README.md) for organizational information, licensing, contribution and security policies.
 
 ---

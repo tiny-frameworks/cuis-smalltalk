@@ -1,5 +1,6 @@
 
-[![Cuis Version](https://img.shields.io/badge/Cuis-7.9%2B-blue.svg)](https//cuis.st) [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE) [![Dependencies](https://img.shields.io/badge/dependencies-less-brightgreen.svg)](#)
+[![Cuis Version](https://img.shields.io/badge/Cuis-7.9%2B-blue.svg)](https//cuis.st) [![License:MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE) [![Dependencies](https://img.shields.io/badge/dependencies-less-brightgreen.svg)](#)
+
 
 | | |
 |----|----|
@@ -53,9 +54,9 @@ for component-specific installation and usage information.
 Clone the canonical repository or the mirror:
 
 ```text
-git clone https://codeberg.org/tiny-frameworks/Cuis-Smalltalk.git
+git clone https://codeberg.org/tiny-frameworks/cuis-smalltalk.git
 # or
-git clone https://github.com/tiny-frameworks/Cuis-Smalltalk.git
+git clone https://github.com/tiny-frameworks/cuis-smalltalk.git
 
 ```
 
