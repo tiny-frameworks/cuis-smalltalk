@@ -55,15 +55,7 @@ To help us review and merge your PR efficiently, please follow these guidelines:
    * New functionality should be accompanied by appropriate tests
    * Bug fixes should include a regression test when reasonable
 
-4. **License Header**
-   New source files must include the correct SPDX license header:
-
-   ```go
-   // Copyright 2026 Georg Hagn (tiny-frameworks)
-   // SPDX-License-Identifier: Apache-2.0
-   ```
-
-5. **Security-related Changes**
+4. **Security-related Changes**
    If your pull request addresses a potential security vulnerability,
    please refer to `SECURITY.md` and consider submitting the PR as a **draft** first.
 
@@ -74,7 +66,7 @@ To help us review and merge your PR efficiently, please follow these guidelines:
 By submitting a pull request, you confirm that:
 
 1. you are the original author of the contributed code **or** have the right to submit it
-2. your contribution may be published under the **Apache License 2.0**
+2. your contribution may be published under the **MIT License 2.0**
 
 This project follows the **"Inbound = Outbound"** principle:
 
@@ -156,15 +148,7 @@ Damit dein PR gut nachvollziehbar ist und zügig geprüft werden kann, beachte b
    * Neue Funktionalität sollte durch passende Tests begleitet werden
    * Bugfixes sollten – wenn sinnvoll – einen Regressionstest enthalten
 
-4. **Lizenz‑Header**
-   Neue Dateien müssen den korrekten SPDX‑Lizenz‑Header enthalten:
-
-   ```go
-   // Copyright 2026 Georg Hagn (tiny-frameworks)
-   // SPDX-License-Identifier: Apache-2.0
-   ```
-
-5. **Security‑relevante Änderungen**
+4. **Security‑relevante Änderungen**
    Wenn dein Pull Request eine potenzielle Sicherheitslücke betrifft,
    orientiere dich bitte an der `SECURITY.md` und reiche den PR ggf. zunächst als **Draft** ein.
 

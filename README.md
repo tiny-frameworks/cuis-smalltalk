@@ -13,8 +13,8 @@
 
 This project is developed and maintained on Codeberg.
 
-* **Canonical repository:** [https://codeberg.org/tiny-frameworks/Cuis-Smalltalk](https://codeberg.org/tiny-frameworks/Cuis-Smalltalk)
-* **GitHub mirror:** [https://github.com/tiny-frameworks/Cuis-Smalltalk](https://github.com/tiny-frameworks/Cuis-Smalltalk)
+* **Canonical repository:** [https://codeberg.org/tiny-frameworks/Cuis-Smalltalk](https://codeberg.org/tiny-frameworks/cuis-smalltalk)
+* **GitHub mirror:** [https://github.com/tiny-frameworks/Cuis-Smalltalk](https://github.com/tiny-frameworks/cuis-smalltalk)
 
 ---
 
