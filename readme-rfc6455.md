@@ -175,3 +175,10 @@ Run the test suite in Cuis via the **SUnit Test Runner** (`TestRunner open`).
 * **Extensions (`Sec-WebSocket-Extensions`):** Not negotiated (`RSV1`–`RSV3` must be `0`).
 * **Subprotocol Negotiation (`Sec-WebSocket-Protocol`):** Client header forwarding is supported; server-side subprotocol selection is left to higher-level application protocols.
 
+
+
+## License
+
+See the [cuis-smalltalk repository](README.md) for organizational information, licensing, contribution and security policies.
+
+---

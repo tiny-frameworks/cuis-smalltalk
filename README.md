@@ -102,8 +102,8 @@ Cuis-Smalltalk
 ## Organizational & Standards
 
 * **Copyright:** © 2026 Georg Hagn.
-* **Repository:** `codeberg.org/tiny-frameworks/Cuis-Smalltalk`
-* **License:** Apache License, Version 2.0.
+* **Repository:** `codeberg.org/tiny-frameworks/cuis-smalltalk`
+* **License:** MIT License.
 
 *TSF-nexutils is an independent open-source project and is not affiliated with any corporation of a similar name.*
 

@@ -87,7 +87,8 @@ The API will still evolve.
 ---
 
 ## License
-See the [NexUtils repository](readme.md) for organizational information, licensing, contribution and security policies.
+
+See the [cuis-smalltalk repository](README.md) for organizational information, licensing, contribution and security policies.
 
 ---
 
